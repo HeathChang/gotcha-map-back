@@ -5,21 +5,20 @@
 -- ================================================================
 
 CREATE TABLE IF NOT EXISTS admin_refresh_tokens (
-    token_id    VARCHAR(36)  PRIMARY KEY,
-    admin_id    VARCHAR(36)  NOT NULL,
-    token_hash  CHAR(64)     NOT NULL COMMENT 'SHA-256(hex)',
-    family_id   VARCHAR(36)  NOT NULL,
-    parent_id   VARCHAR(36)  DEFAULT NULL,
-    user_agent  VARCHAR(512) DEFAULT NULL,
-    ip          VARCHAR(64)  DEFAULT NULL,
-    expires_at  DATETIME     NOT NULL,
-    used_at     DATETIME     DEFAULT NULL,
-    revoked_at  DATETIME     DEFAULT NULL,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    FOREIGN KEY (admin_id) REFERENCES admin_users(admin_id) ON DELETE CASCADE,
-    UNIQUE KEY uk_admin_refresh_token_hash (token_hash),
-    INDEX idx_admin_refresh_admin (admin_id),
-    INDEX idx_admin_refresh_family (family_id),
-    INDEX idx_admin_refresh_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    token_id   VARCHAR(36)  PRIMARY KEY,
+    admin_id   VARCHAR(36)  NOT NULL REFERENCES admin_users (admin_id) ON DELETE CASCADE,
+    token_hash CHAR(64)     NOT NULL,
+    family_id  VARCHAR(36)  NOT NULL,
+    parent_id  VARCHAR(36)  DEFAULT NULL,
+    user_agent VARCHAR(512) DEFAULT NULL,
+    ip         VARCHAR(64)  DEFAULT NULL,
+    expires_at TIMESTAMPTZ  NOT NULL,
+    used_at    TIMESTAMPTZ  DEFAULT NULL,
+    revoked_at TIMESTAMPTZ  DEFAULT NULL,
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_admin_refresh_token_hash UNIQUE (token_hash)
+);
+COMMENT ON COLUMN admin_refresh_tokens.token_hash IS 'SHA-256(hex)';
+CREATE INDEX IF NOT EXISTS idx_admin_refresh_admin ON admin_refresh_tokens (admin_id);
+CREATE INDEX IF NOT EXISTS idx_admin_refresh_family ON admin_refresh_tokens (family_id);
+CREATE INDEX IF NOT EXISTS idx_admin_refresh_expires ON admin_refresh_tokens (expires_at);

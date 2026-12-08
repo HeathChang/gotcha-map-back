@@ -222,7 +222,7 @@ export async function listProductsForAdmin(params: {
     const whereParts: string[] = [];
     const whereArgs: Array<string | number> = [];
     if (params.q) {
-        whereParts.push('p.product_name LIKE ?');
+        whereParts.push('p.product_name ILIKE ?');
         whereArgs.push(`%${params.q}%`);
     }
     if (params.category) {
@@ -277,7 +277,7 @@ export async function createProduct(
         await assertTagsExist(params.tagIds);
     }
 
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const productId = idRows[0]?.id;
     if (!productId) {
         throw new Error('UUID 생성 실패');

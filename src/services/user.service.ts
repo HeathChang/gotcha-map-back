@@ -6,6 +6,7 @@ import { UserRow, JwtPayload } from '../types';
 import { hashPassword, comparePassword } from '../utils/password';
 import { logger } from '../utils/logger';
 import { maskEmail } from '../utils/mask';
+import { isDuplicateEntryError } from '../utils/dbErrors';
 import { sendPasswordResetEmail } from '../utils/mailer';
 import { issueTokensForLogin, IssuedTokens } from './tokens.service';
 import {
@@ -65,7 +66,7 @@ export async function signup(email: string, password: string, nickname: string, 
             return toUserResponse(rows[0]);
         });
     } catch (err) {
-        if ((err as { code?: string }).code === 'ER_DUP_ENTRY') {
+        if (isDuplicateEntryError(err)) {
             throw new ConflictError('이미 사용 중인 이메일입니다.', 'EMAIL_ALREADY_EXISTS');
         }
         throw err;
@@ -162,8 +163,8 @@ export async function updateUser(
             [data.email, data.nickname, data.gender, data.profileImageUrl, userId],
         );
     } catch (err) {
-        // email 은 UNIQUE — 다른 회원 이메일로 변경 시도 시 ER_DUP_ENTRY. signup 과 동일하게 409 로 변환(500 방지).
-        if ((err as { code?: string }).code === 'ER_DUP_ENTRY') {
+        // email 은 UNIQUE — 다른 회원 이메일로 변경 시도 시 UNIQUE 위반(23505). signup 과 동일하게 409 로 변환(500 방지).
+        if (isDuplicateEntryError(err)) {
             throw new ConflictError('이미 사용 중인 이메일입니다.', 'EMAIL_ALREADY_EXISTS');
         }
         throw err;

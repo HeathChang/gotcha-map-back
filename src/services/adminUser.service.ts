@@ -73,7 +73,7 @@ export async function listUsersForAdmin(params: {
     const whereParts: string[] = [];
     const whereArgs: Array<string | number> = [];
     if (params.q) {
-        whereParts.push('(email LIKE ? OR nickname LIKE ?)');
+        whereParts.push('(email ILIKE ? OR nickname ILIKE ?)');
         const kw = `%${params.q}%`;
         whereArgs.push(kw, kw);
     }

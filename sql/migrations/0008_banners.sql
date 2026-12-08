@@ -3,14 +3,15 @@
 -- link_url 은 추후 배너 탭 시 이동용(현재 프론트는 미사용).
 
 CREATE TABLE IF NOT EXISTS banners (
-    banner_id   VARCHAR(36)  PRIMARY KEY DEFAULT (UUID()),
-    title       VARCHAR(255) DEFAULT NULL,
-    image_url   VARCHAR(512) NOT NULL,
-    link_url    VARCHAR(512) DEFAULT NULL,
-    sort_order  INT          NOT NULL DEFAULT 0,
-    is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-
-    INDEX idx_banners_active_order (is_active, sort_order)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    banner_id  VARCHAR(36)  PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    title      VARCHAR(255) DEFAULT NULL,
+    image_url  VARCHAR(512) NOT NULL,
+    link_url   VARCHAR(512) DEFAULT NULL,
+    sort_order INT          NOT NULL DEFAULT 0,
+    is_active  BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_banners_active_order ON banners (is_active, sort_order);
+CREATE TRIGGER trg_banners_updated_at BEFORE UPDATE ON banners
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();

@@ -7,21 +7,20 @@
 --   공용 products 테이블은 member 가 직접 변경하지 않는다(오염 방지).
 -- ================================================================
 CREATE TABLE IF NOT EXISTS store_product_overrides (
-    override_id         VARCHAR(36)  PRIMARY KEY DEFAULT (UUID()),
-    store_id            VARCHAR(36)  NOT NULL,
-    product_id          VARCHAR(36)  DEFAULT NULL COMMENT 'NULL=매장 신규 추가 상품',
+    override_id         VARCHAR(36)  PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    store_id            VARCHAR(36)  NOT NULL REFERENCES stores (store_id) ON DELETE CASCADE,
+    product_id          VARCHAR(36)  DEFAULT NULL REFERENCES products (product_id) ON DELETE CASCADE,
     product_name        VARCHAR(255) NOT NULL,
     product_info        TEXT         DEFAULT NULL,
     image_url           VARCHAR(512) DEFAULT NULL,
     price               INT          NOT NULL DEFAULT 0,
     stock               INT          DEFAULT NULL,
-    created_by_admin_id VARCHAR(36)  DEFAULT NULL,
-    created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-
-    FOREIGN KEY (store_id) REFERENCES stores(store_id) ON DELETE CASCADE,
-    FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
-    FOREIGN KEY (created_by_admin_id) REFERENCES admin_users(admin_id) ON DELETE SET NULL,
-    INDEX idx_spo_store (store_id),
-    INDEX idx_spo_product (product_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    created_by_admin_id VARCHAR(36)  DEFAULT NULL REFERENCES admin_users (admin_id) ON DELETE SET NULL,
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON COLUMN store_product_overrides.product_id IS 'NULL=매장 신규 추가 상품';
+CREATE INDEX IF NOT EXISTS idx_spo_store ON store_product_overrides (store_id);
+CREATE INDEX IF NOT EXISTS idx_spo_product ON store_product_overrides (product_id);
+CREATE TRIGGER trg_store_product_overrides_updated_at BEFORE UPDATE ON store_product_overrides
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();

@@ -1,19 +1,15 @@
 import app from './app';
 import { env } from './config/env';
-import pool from './config/database';
+import pool, { query } from './config/database';
 import { logger } from './utils/logger';
 
 async function bootstrap(): Promise<void> {
-    let conn;
     try {
-        conn = await pool.getConnection();
-        await conn.ping();
+        await query('SELECT 1');
         logger.info('Database connection verified');
     } catch (err) {
         logger.error('Database connection failed', { err });
         process.exit(1);
-    } finally {
-        if (conn) conn.release();
     }
 
     const server = app.listen(env.PORT, () => {

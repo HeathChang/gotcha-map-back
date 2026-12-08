@@ -64,7 +64,7 @@ export async function listBannersForAdmin(params: {
     const whereParts: string[] = [];
     const whereArgs: Array<string | number> = [];
     if (params.q) {
-        whereParts.push('title LIKE ?');
+        whereParts.push('title ILIKE ?');
         whereArgs.push(`%${params.q}%`);
     }
     if (params.isActive !== undefined) {
@@ -98,7 +98,7 @@ export async function createBanner(
     params: CreateBannerParams,
     actor: AuditActor,
 ): Promise<AdminBannerResponse> {
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const bannerId = idRows[0]?.id;
     if (!bannerId) {
         throw new Error('UUID 생성 실패');

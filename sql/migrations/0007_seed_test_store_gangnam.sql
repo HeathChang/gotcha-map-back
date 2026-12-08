@@ -16,12 +16,12 @@ VALUES (
     '매일 10:00 - 22:00',
     4.8
 )
-ON DUPLICATE KEY UPDATE
-    name = VALUES(name),
-    address = VALUES(address),
-    lat = VALUES(lat),
-    lon = VALUES(lon),
-    phone = VALUES(phone),
-    description = VALUES(description),
-    opening_hours = VALUES(opening_hours),
-    rating = VALUES(rating);
+ON CONFLICT (store_id) DO UPDATE SET
+    name = EXCLUDED.name,
+    address = EXCLUDED.address,
+    lat = EXCLUDED.lat,
+    lon = EXCLUDED.lon,
+    phone = EXCLUDED.phone,
+    description = EXCLUDED.description,
+    opening_hours = EXCLUDED.opening_hours,
+    rating = EXCLUDED.rating;

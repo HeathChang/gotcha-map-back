@@ -17,16 +17,18 @@ function assertSafeEnv(): void {
 async function runSeed(): Promise<void> {
     const seedPath = path.resolve(__dirname, '../../sql/seed.sql');
     const sql = await fs.readFile(seedPath, 'utf8');
-    const statements = splitStatements(sql);
+    const statements = splitStatements(sql).length;
 
     const conn = await pool.getConnection();
     try {
-        let applied = 0;
-        for (const stmt of statements) {
-            await conn.query(stmt);
-            applied += 1;
-        }
-        logger.info('seed.applied', { file: 'seed.sql', statements: applied });
+        // 파일 전체를 한 트랜잭션으로 실행한다(파라미터 없는 다중 문장).
+        await conn.beginTransaction();
+        await conn.query(sql);
+        await conn.commit();
+        logger.info('seed.applied', { file: 'seed.sql', statements });
+    } catch (err) {
+        await conn.rollback().catch(() => undefined);
+        throw err;
     } finally {
         conn.release();
     }

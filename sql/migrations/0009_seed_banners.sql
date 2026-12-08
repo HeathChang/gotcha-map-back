@@ -6,9 +6,9 @@ INSERT INTO banners (banner_id, title, image_url, link_url, sort_order, is_activ
 VALUES
     ('22222222-2222-2222-2222-000000000001', '샘플 배너 1', '/uploads/sample/sample-banner.jpeg', 'https://www.google.com', 0, TRUE),
     ('22222222-2222-2222-2222-000000000002', '샘플 배너 2', '/uploads/sample/sample-banner-2.png', 'https://www.google.com', 1, TRUE)
-ON DUPLICATE KEY UPDATE
-    title = VALUES(title),
-    image_url = VALUES(image_url),
-    link_url = VALUES(link_url),
-    sort_order = VALUES(sort_order),
-    is_active = VALUES(is_active);
+ON CONFLICT (banner_id) DO UPDATE SET
+    title = EXCLUDED.title,
+    image_url = EXCLUDED.image_url,
+    link_url = EXCLUDED.link_url,
+    sort_order = EXCLUDED.sort_order,
+    is_active = EXCLUDED.is_active;

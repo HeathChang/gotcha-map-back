@@ -8,10 +8,15 @@ export const envSchema = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 
     DB_HOST: z.string().min(1),
-    DB_PORT: z.coerce.number().int().positive().default(3306),
+    DB_PORT: z.coerce.number().int().positive().default(5432),
     DB_USER: z.string().min(1),
     DB_PASSWORD: z.string(),
     DB_NAME: z.string().min(1),
+    /** 관리형 Postgres(Railway, Neon, Supabase 등)는 TLS 접속이 필요하다. */
+    DB_SSL: z
+        .string()
+        .default('false')
+        .transform((v) => v.toLowerCase() === 'true'),
 
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     /** Access 토큰 TTL. auth.md: 5~15분 권장. */

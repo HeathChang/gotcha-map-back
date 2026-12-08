@@ -1,15 +1,14 @@
 -- ================================================================
 -- GachaMap Seed Data
 -- 개발/테스트용 샘플 데이터. 운영 DB에는 절대 적용 금지.
--- 모든 INSERT는 INSERT IGNORE로 idempotent 보장.
+-- 모든 INSERT는 ON CONFLICT DO NOTHING 으로 idempotent 보장.
 -- ================================================================
 
-USE gachamap;
 
 -- ================================================================
 -- 1. Tags (카테고리/테마)
 -- ================================================================
-INSERT IGNORE INTO tags (tag_id, name, relation_type) VALUES
+INSERT INTO tags (tag_id, name, relation_type) VALUES
     ('tag-001', '산리오', 'CATEGORY'),
     ('tag-002', '짱구는 못말려', 'CATEGORY'),
     ('tag-003', '포켓몬', 'CATEGORY'),
@@ -19,12 +18,13 @@ INSERT IGNORE INTO tags (tag_id, name, relation_type) VALUES
     ('tag-007', '신상', 'THEME'),
     ('tag-008', '한정판', 'THEME'),
     ('tag-009', '키링', 'CATEGORY'),
-    ('tag-010', '피규어', 'CATEGORY');
+    ('tag-010', '피규어', 'CATEGORY')
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 2. Products (가챠 상품 12종)
 -- ================================================================
-INSERT IGNORE INTO products
+INSERT INTO products
     (product_id, product_name, product_manufacturer, product_info, category, min_price, max_price, image_url, view_count, is_new, is_popular, gender_target)
 VALUES
     ('prod-001', '산리오 친구들 마스코트 컬렉션', 'Sanrio', '산리오 인기 캐릭터들의 미니 마스코트. 헬로키티, 마이멜로디, 시나모롤 등 8종.', '캐릭터', 7000, 9000, '/uploads/sample/001-sanrio-characters.jpeg', 1532, FALSE, TRUE,  'F'),
@@ -38,12 +38,13 @@ VALUES
     ('prod-009', '짱구는 못말려 - 반지 컬렉션', 'Bandai', '액션가면, 부리부리 등 반지 6종.', '키링', 5500, 7000, '/uploads/sample/009-shinchan-ring.jpeg', 845,  FALSE, TRUE,  'F'),
     ('prod-010', '시나모롤 키링 한정판', 'Sanrio', '시나모롤 미니 키링. 봄 시즌 한정 4종.', '키링', 6000, 7500, '/uploads/sample/001-sanrio-characters.jpeg', 1854, TRUE,  TRUE,  'F'),
     ('prod-011', '마이멜로디 봉제 인형', 'Sanrio', '마이멜로디 손바닥 사이즈 봉제 인형. 3종.', '캐릭터', 8000, 10000, '/uploads/sample/001-sanrio-characters.jpeg', 723,  FALSE, FALSE, 'F'),
-    ('prod-012', '포켓몬 - 이상해씨 컬렉션', 'Pokemon', '1세대 포켓몬 이상해씨 진화체 시리즈 3종.', '피규어', 9000, 11500, '/uploads/sample/002-shinchan-machibouke.jpeg', 1267, TRUE,  TRUE,  'M');
+    ('prod-012', '포켓몬 - 이상해씨 컬렉션', 'Pokemon', '1세대 포켓몬 이상해씨 진화체 시리즈 3종.', '피규어', 9000, 11500, '/uploads/sample/002-shinchan-machibouke.jpeg', 1267, TRUE,  TRUE,  'M')
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 3. Product Tags (상품-태그 매핑)
 -- ================================================================
-INSERT IGNORE INTO product_tags (id, product_id, tag_id) VALUES
+INSERT INTO product_tags (id, product_id, tag_id) VALUES
     ('pt-001', 'prod-001', 'tag-001'), ('pt-002', 'prod-001', 'tag-005'), ('pt-003', 'prod-001', 'tag-006'),
     ('pt-004', 'prod-002', 'tag-002'), ('pt-005', 'prod-002', 'tag-010'), ('pt-006', 'prod-002', 'tag-007'),
     ('pt-007', 'prod-003', 'tag-002'), ('pt-008', 'prod-003', 'tag-010'),
@@ -55,12 +56,13 @@ INSERT IGNORE INTO product_tags (id, product_id, tag_id) VALUES
     ('pt-018', 'prod-009', 'tag-002'), ('pt-019', 'prod-009', 'tag-009'),
     ('pt-020', 'prod-010', 'tag-001'), ('pt-021', 'prod-010', 'tag-009'), ('pt-022', 'prod-010', 'tag-007'),
     ('pt-023', 'prod-011', 'tag-001'), ('pt-024', 'prod-011', 'tag-005'),
-    ('pt-025', 'prod-012', 'tag-003'), ('pt-026', 'prod-012', 'tag-010'), ('pt-027', 'prod-012', 'tag-007');
+    ('pt-025', 'prod-012', 'tag-003'), ('pt-026', 'prod-012', 'tag-010'), ('pt-027', 'prod-012', 'tag-007')
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 4. Stores (서울/수도권 매장 8곳)
 -- ================================================================
-INSERT IGNORE INTO stores
+INSERT INTO stores
     (store_id, name, address, lat, lon, phone, description, image_url, opening_hours, rating)
 VALUES
     ('store-001', '우주가챠점',     '서울특별시 서초구 남부순환로 2477',    37.4837500, 127.0324600, '02-1234-5678', '서초역 인근. 산리오·짱구 시리즈 강세.',     '/uploads/sample/sample-store-image.png',   '11:00 - 22:00', 4.5),
@@ -70,13 +72,14 @@ VALUES
     ('store-005', '역삼동 가챠월드','서울특별시 강남구 역삼동 123-45',      37.5005000, 127.0364000, '02-4567-8901', '20년 전통의 가챠샵. 한정판 다수.',           '/uploads/sample/sample-store-image.png',   '12:00 - 23:00', 4.6),
     ('store-006', '홍대 토이스토어','서울특별시 마포구 홍익로 94',          37.5563000, 126.9236000, '02-5678-9012', '홍대입구역 5번출구 앞. 피규어 전문.',         '/uploads/sample/sample-store-image-2.png', '12:00 - 24:00', 4.3),
     ('store-007', '잠실 가챠플러스','서울특별시 송파구 잠실동 40-1',        37.5132000, 127.1000000, '02-6789-0123', '롯데월드타워 인근. 가족 단위 인기.',         '/uploads/sample/sample-store-image.png',   '10:00 - 22:00', 4.4),
-    ('store-008', '건대 피규어샵',  '서울특별시 광진구 능동로 120',         37.5408000, 127.0700000, '02-7890-1234', '건대입구역 2번출구. 학생 친화적.',           '/uploads/sample/sample-store-image-2.png', '11:00 - 23:00', 4.1);
+    ('store-008', '건대 피규어샵',  '서울특별시 광진구 능동로 120',         37.5408000, 127.0700000, '02-7890-1234', '건대입구역 2번출구. 학생 친화적.',           '/uploads/sample/sample-store-image-2.png', '11:00 - 23:00', 4.1)
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 5. Store Products (매장별 상품 가격 — 가격 비교 핵심)
 -- ================================================================
 -- 각 상품이 평균 3~5개 매장에 분포하도록 구성.
-INSERT IGNORE INTO store_products (id, store_id, product_id, price, stock) VALUES
+INSERT INTO store_products (id, store_id, product_id, price, stock) VALUES
     -- prod-001 (산리오 친구들)
     ('sp-001', 'store-001', 'prod-001', 8500, 12),
     ('sp-002', 'store-003', 'prod-001', 9000, 8),
@@ -128,12 +131,13 @@ INSERT IGNORE INTO store_products (id, store_id, product_id, price, stock) VALUE
     -- prod-012 (포켓몬 이상해씨)
     ('sp-038', 'store-003', 'prod-012', 10500, 4),
     ('sp-039', 'store-004', 'prod-012', 11000, 7),
-    ('sp-040', 'store-008', 'prod-012', 10000, 12);
+    ('sp-040', 'store-008', 'prod-012', 10000, 12)
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 6. Product Images (상세 이미지 — 메인 외 추가 이미지)
 -- ================================================================
-INSERT IGNORE INTO product_images (id, product_id, image_url, sort_order) VALUES
+INSERT INTO product_images (id, product_id, image_url, sort_order) VALUES
     ('img-001', 'prod-001', '/uploads/sample/001-sanrio-characters.jpeg', 0),
     ('img-002', 'prod-002', '/uploads/sample/002-shinchan-machibouke.jpeg', 0),
     ('img-003', 'prod-003', '/uploads/sample/003-shinchan-camping.jpeg', 0),
@@ -142,30 +146,33 @@ INSERT IGNORE INTO product_images (id, product_id, image_url, sort_order) VALUES
     ('img-006', 'prod-006', '/uploads/sample/006-shinchan-sanrio.jpeg', 0),
     ('img-007', 'prod-007', '/uploads/sample/007-shinchan-ungdung.jpeg', 0),
     ('img-008', 'prod-008', '/uploads/sample/008-shinchan-books.jpeg', 0),
-    ('img-009', 'prod-009', '/uploads/sample/009-shinchan-ring.jpeg', 0);
+    ('img-009', 'prod-009', '/uploads/sample/009-shinchan-ring.jpeg', 0)
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 7. Test User
 -- ================================================================
 -- email: test@gachamap.com / password: Test1234! (bcrypt 12 rounds, sample hash)
 -- 실제 사용 전 바드시 비밀번호 재설정 권장.
-INSERT IGNORE INTO users (user_id, email, password, nickname, gender, user_status, user_flag) VALUES
-    ('user-test-001', 'test@gachamap.com', '$2b$12$Q5j1m7kF9DxR3vH5pY8eYuJ3K4LhB6VnP2wA8sT0eX1cD9fGmLqGS', '테스트유저', 'F', 1, 0);
+INSERT INTO users (user_id, email, password, nickname, gender, user_status, user_flag) VALUES
+    ('user-test-001', 'test@gachamap.com', '$2b$12$Q5j1m7kF9DxR3vH5pY8eYuJ3K4LhB6VnP2wA8sT0eX1cD9fGmLqGS', '테스트유저', 'F', 1, 0)
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 8. Sample Bookmarks (테스트 유저 기준)
 -- ================================================================
-INSERT IGNORE INTO bookmarks (bookmark_id, user_id, target_id, type) VALUES
+INSERT INTO bookmarks (bookmark_id, user_id, target_id, type) VALUES
     ('bm-001', 'user-test-001', 'store-001', 'store'),
     ('bm-002', 'user-test-001', 'store-003', 'store'),
     ('bm-003', 'user-test-001', 'prod-001',  'product'),
     ('bm-004', 'user-test-001', 'prod-006',  'product'),
-    ('bm-005', 'user-test-001', 'prod-010',  'product');
+    ('bm-005', 'user-test-001', 'prod-010',  'product')
+ON CONFLICT DO NOTHING;
 
 -- ================================================================
 -- 9. Announcements (공지사항)
 -- ================================================================
-INSERT IGNORE INTO announcements (announce_id, title, content, is_active) VALUES
+INSERT INTO announcements (announce_id, title, content, is_active) VALUES
     ('ann-001', 'GachaMap 정식 오픈 안내',
      'GachaMap 서비스가 정식 오픈되었습니다. 가까운 가챠샵을 한눈에 찾아보세요.',
      TRUE),
@@ -177,4 +184,5 @@ INSERT IGNORE INTO announcements (announce_id, title, content, is_active) VALUES
      TRUE),
     ('ann-004', '서비스 점검 안내 (완료)',
      '안정적인 서비스 제공을 위한 정기 점검이 완료되었습니다.',
-     FALSE);
+     FALSE)
+ON CONFLICT DO NOTHING;

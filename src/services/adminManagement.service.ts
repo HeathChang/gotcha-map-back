@@ -74,7 +74,7 @@ export async function listAdmins(params: {
     const whereParts: string[] = [];
     const whereArgs: Array<string> = [];
     if (params.q) {
-        whereParts.push('(a.email LIKE ? OR a.name LIKE ?)');
+        whereParts.push('(a.email ILIKE ? OR a.name ILIKE ?)');
         whereArgs.push(`%${params.q}%`, `%${params.q}%`);
     }
     if (params.role) {
@@ -134,7 +134,7 @@ export async function createAdmin(
     }
 
     const hashed = await hashPassword(params.password);
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const adminId = idRows[0]?.id;
     if (!adminId) throw new Error('UUID 생성 실패');
 
