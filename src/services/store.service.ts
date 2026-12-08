@@ -53,14 +53,16 @@ export async function getNearStoreList(
     limit: number = DEFAULT_NEARBY_LIMIT,
 ) {
     const sql = `
-        SELECT ${STORE_COLUMNS},
-            (6371 * ACOS(
-                COS(RADIANS(?)) * COS(RADIANS(lat)) *
-                COS(RADIANS(lon) - RADIANS(?)) +
-                SIN(RADIANS(?)) * SIN(RADIANS(lat))
-            )) AS distance
-        FROM stores
-        HAVING distance <= ?
+        SELECT * FROM (
+            SELECT ${STORE_COLUMNS},
+                (6371 * ACOS(LEAST(1.0, GREATEST(-1.0,
+                    COS(RADIANS(?)) * COS(RADIANS(lat)) *
+                    COS(RADIANS(lon) - RADIANS(?)) +
+                    SIN(RADIANS(?)) * SIN(RADIANS(lat))
+                )))) AS distance
+            FROM stores
+        ) AS nearby
+        WHERE distance <= ?
         ORDER BY distance ASC
         LIMIT ?
     `;
@@ -112,7 +114,7 @@ export interface UpdateStoreParams {
 
 export async function listStoresForAdmin(params: { q?: string; page: number; limit: number }) {
     const offset = (params.page - 1) * params.limit;
-    const where = params.q ? `WHERE name LIKE ? OR address LIKE ?` : '';
+    const where = params.q ? `WHERE name ILIKE ? OR address ILIKE ?` : '';
     const args: Array<string | number> = [];
     if (params.q) {
         const kw = `%${params.q}%`;
@@ -143,7 +145,7 @@ export async function listStoresForAdmin(params: { q?: string; page: number; lim
 
 export async function createStore(params: CreateStoreParams, actor: AuditActor) {
     // store_id 를 직접 만들어 두면 INSERT 후 같은 ID 로 SELECT 가능 (UUID() 컬럼 기본값 우회).
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const storeId = idRows[0]?.id;
     if (!storeId) {
         throw new Error('UUID 생성 실패');

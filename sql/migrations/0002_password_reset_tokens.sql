@@ -4,15 +4,14 @@
 -- ================================================================
 
 CREATE TABLE IF NOT EXISTS password_reset_tokens (
-    token_id    VARCHAR(36)  PRIMARY KEY,
-    user_id     VARCHAR(36)  NOT NULL,
-    token_hash  CHAR(64)     NOT NULL COMMENT 'SHA-256(hex) of one-time token',
-    expires_at  DATETIME     NOT NULL,
-    used_at     DATETIME     DEFAULT NULL,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
-    UNIQUE KEY uk_password_reset_token_hash (token_hash),
-    INDEX idx_password_reset_tokens_user (user_id),
-    INDEX idx_password_reset_tokens_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    token_id   VARCHAR(36) PRIMARY KEY,
+    user_id    VARCHAR(36) NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    token_hash CHAR(64)    NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at    TIMESTAMPTZ DEFAULT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_password_reset_token_hash UNIQUE (token_hash)
+);
+COMMENT ON COLUMN password_reset_tokens.token_hash IS 'SHA-256(hex) of one-time token';
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user ON password_reset_tokens (user_id);
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires ON password_reset_tokens (expires_at);

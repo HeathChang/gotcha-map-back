@@ -94,14 +94,15 @@ export async function listAdminInquiries(params: {
     }
     if (q) {
         // 제목 OR 요청자 이메일 부분 일치. LIKE 와일드카드는 사용자 입력이 아니라 서버에서 부착한다.
-        whereParts.push('(i.title LIKE ? OR u.email LIKE ?)');
+        whereParts.push('(i.title ILIKE ? OR u.email ILIKE ?)');
         const pattern = `%${q}%`;
         whereArgs.push(pattern, pattern);
     }
     const whereSql = whereParts.length ? `WHERE ${whereParts.join(' AND ')}` : '';
 
     const totalRows = await query<Array<{ total: bigint | number }>>(
-        `SELECT COUNT(*) AS total FROM inquiries i ${whereSql}`,
+        // q 검색이 u.email 을 참조하므로 목록 쿼리와 같은 JOIN 이 필요하다.
+        `SELECT COUNT(*) AS total FROM inquiries i JOIN users u ON u.user_id = i.user_id ${whereSql}`,
         whereArgs,
     );
     const total = Number(totalRows[0]?.total ?? 0);
@@ -147,7 +148,7 @@ export async function getAdminInquiryStats(): Promise<AdminInquiryStats> {
 
     // 응답 완료(answered_at IS NOT NULL) 문의에 한해 응답 시간 통계 산출.
     const responseRows = await query<Array<{ hours: number }>>(
-        `SELECT TIMESTAMPDIFF(SECOND, created_at, answered_at) / 3600.0 AS hours
+        `SELECT EXTRACT(EPOCH FROM (answered_at - created_at)) / 3600.0 AS hours
          FROM inquiries
          WHERE answered_at IS NOT NULL`,
     );
@@ -166,7 +167,7 @@ export async function getAdminInquiryStats(): Promise<AdminInquiryStats> {
     const overdueRows = await query<Array<{ total: bigint | number }>>(
         `SELECT COUNT(*) AS total FROM inquiries
          WHERE status IN ('pending', 'processing')
-           AND created_at < (NOW() - INTERVAL 24 HOUR)`,
+           AND created_at < (NOW() - INTERVAL '24 hours')`,
     );
     const overdueCount = Number(overdueRows[0]?.total ?? 0);
 

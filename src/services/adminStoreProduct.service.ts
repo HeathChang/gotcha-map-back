@@ -108,7 +108,7 @@ export async function createStoreProduct(
         );
     }
 
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const id = idRows[0]?.id;
     if (!id) throw new Error('UUID 생성 실패');
 
@@ -297,7 +297,7 @@ export async function createStoreOverride(
         }
     }
 
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const overrideId = idRows[0]?.id;
     if (!overrideId) throw new Error('UUID 생성 실패');
 

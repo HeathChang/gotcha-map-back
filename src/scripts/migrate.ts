@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import pool from '../config/database';
 import { logger } from '../utils/logger';
-import { isSeedMigration, parseMigrationFile, splitStatements } from './migrationUtils';
+import { isSeedMigration, parseMigrationFile } from './migrationUtils';
 
 const MIGRATIONS_DIR = path.resolve(__dirname, '../../sql/migrations');
 
@@ -12,8 +12,8 @@ async function ensureMigrationTable(): Promise<void> {
         await conn.query(`
             CREATE TABLE IF NOT EXISTS schema_migrations (
                 version    VARCHAR(64) PRIMARY KEY,
-                applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
         `);
     } finally {
         conn.release();
@@ -44,21 +44,21 @@ async function listMigrationFiles(): Promise<Array<{ version: string; file: stri
 async function applyMigration(version: string, file: string): Promise<void> {
     const fullPath = path.join(MIGRATIONS_DIR, file);
     const sql = await fs.readFile(fullPath, 'utf8');
-    const statements = splitStatements(sql);
 
     const conn = await pool.getConnection();
     try {
-        // DDL은 MariaDB에서 자동 커밋되므로 트랜잭션이 보장되지 않음.
-        // 실패 시 운영자가 수동 복구해야 한다는 점을 로깅으로 명확히 함(database.md).
-        for (const stmt of statements) {
-            await conn.query(stmt);
-        }
+        // Postgres 는 DDL 도 트랜잭션에 묶인다: 파일 하나가 통째로 적용되거나, 실패하면 통째로 롤백된다.
+        // 파일 전체를 한 번에 실행한다(파라미터 없는 다중 문장). 함수 본문($$ … $$) 안의 세미콜론도 안전하다.
+        await conn.beginTransaction();
+        await conn.query(sql);
         await conn.query(
             'INSERT INTO schema_migrations (version) VALUES (?)',
             [version],
         );
+        await conn.commit();
         logger.info('migration.applied', { version, file });
     } catch (err) {
+        await conn.rollback().catch(() => undefined);
         logger.error('migration.failed', { version, file, err });
         throw err;
     } finally {

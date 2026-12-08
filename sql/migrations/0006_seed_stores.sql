@@ -17,12 +17,12 @@ VALUES
     ('11111111-1111-1111-1111-000000000010', '건대 가챠 라운지', '서울특별시 광진구 능동로 120', 37.5403000, 127.0697000, '02-555-0010', '건대입구역 5번 출구 가챠 라운지', NULL, '매일 12:00 - 24:00', 4.5),
     ('11111111-1111-1111-1111-000000000011', '성수 가챠 팩토리', '서울특별시 성동구 성수이로 113', 37.5447000, 127.0557000, '02-555-0011', '성수동 핫플레이스 가챠 팩토리', NULL, '화-일 12:00 - 22:00 (월 휴무)', 4.7),
     ('11111111-1111-1111-1111-000000000012', '서울역 가챠 스팟', '서울특별시 중구 한강대로 405', 37.5547000, 126.9707000, '02-555-0012', '서울역 지하상가 캡슐토이 코너', NULL, '매일 09:00 - 22:00', 3.9)
-ON DUPLICATE KEY UPDATE
-    name = VALUES(name),
-    address = VALUES(address),
-    lat = VALUES(lat),
-    lon = VALUES(lon),
-    phone = VALUES(phone),
-    description = VALUES(description),
-    opening_hours = VALUES(opening_hours),
-    rating = VALUES(rating);
+ON CONFLICT (store_id) DO UPDATE SET
+    name = EXCLUDED.name,
+    address = EXCLUDED.address,
+    lat = EXCLUDED.lat,
+    lon = EXCLUDED.lon,
+    phone = EXCLUDED.phone,
+    description = EXCLUDED.description,
+    opening_hours = EXCLUDED.opening_hours,
+    rating = EXCLUDED.rating;

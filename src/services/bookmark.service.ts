@@ -32,7 +32,8 @@ export type ProductBookmarkResponse = {
 
 export async function addBookmark(userId: string, targetId: string, type: BookmarkType) {
     await query(
-        `INSERT IGNORE INTO bookmarks (user_id, target_id, type) VALUES (?, ?, ?)`,
+        `INSERT INTO bookmarks (user_id, target_id, type) VALUES (?, ?, ?)
+         ON CONFLICT (user_id, target_id, type) DO NOTHING`,
         [userId, targetId, type],
     );
 }

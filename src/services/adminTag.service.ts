@@ -57,7 +57,7 @@ export async function listTagsForAdmin(params: {
     const whereParts: string[] = [];
     const whereArgs: Array<string> = [];
     if (params.q) {
-        whereParts.push('name LIKE ?');
+        whereParts.push('name ILIKE ?');
         whereArgs.push(`%${params.q}%`);
     }
     if (params.relationType) {
@@ -92,7 +92,7 @@ export async function createTag(
     actor: AuditActor,
 ): Promise<AdminTagResponse> {
     // tag_id 를 직접 만들어 INSERT 후 같은 ID 로 SELECT (UUID() 컬럼 기본값 우회).
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const tagId = idRows[0]?.id;
     if (!tagId) {
         throw new Error('UUID 생성 실패');

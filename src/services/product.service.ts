@@ -64,7 +64,7 @@ function buildFilterClause(params: Pick<ListParams, 'keyword' | 'category' | 'fi
     const values: unknown[] = [];
 
     if (params.keyword) {
-        where += ' AND (p.product_name LIKE ? OR p.product_info LIKE ?)';
+        where += ' AND (p.product_name ILIKE ? OR p.product_info ILIKE ?)';
         const kw = `%${params.keyword}%`;
         values.push(kw, kw);
     }

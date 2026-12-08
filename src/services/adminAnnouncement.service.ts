@@ -58,7 +58,7 @@ export async function listAnnouncementsForAdmin(params: {
     const whereParts: string[] = [];
     const whereArgs: Array<string | number> = [];
     if (params.q) {
-        whereParts.push('title LIKE ?');
+        whereParts.push('title ILIKE ?');
         whereArgs.push(`%${params.q}%`);
     }
     if (params.isActive !== undefined) {
@@ -92,7 +92,7 @@ export async function createAnnouncement(
     params: CreateAnnouncementParams,
     actor: AuditActor,
 ): Promise<AdminAnnouncementResponse> {
-    const idRows = await query<Array<{ id: string }>>('SELECT UUID() AS id', []);
+    const idRows = await query<Array<{ id: string }>>('SELECT gen_random_uuid()::text AS id', []);
     const announceId = idRows[0]?.id;
     if (!announceId) {
         throw new Error('UUID 생성 실패');

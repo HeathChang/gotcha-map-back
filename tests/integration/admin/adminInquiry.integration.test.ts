@@ -52,6 +52,21 @@ describe('GET /api/v1/admin/inquiries', () => {
             status: 'pending',
         });
     });
+
+    it('q 검색 시 건수 쿼리도 users 를 JOIN 한다 (u.email 참조 — 미조인 시 DB 오류로 500)', async () => {
+        mockQuery.mockReset();
+        mockQuery.mockResolvedValueOnce([{ total: 0 }] as never).mockResolvedValueOnce([] as never);
+
+        const res = await request(app)
+            .get('/api/v1/admin/inquiries?q=alice')
+            .set('Authorization', `Bearer ${adminToken('staff')}`);
+
+        expect(res.status).toBe(200);
+        const countSql = String(mockQuery.mock.calls[0][0]);
+        expect(countSql).toMatch(/COUNT\(\*\)/);
+        expect(countSql).toMatch(/JOIN users u ON u\.user_id = i\.user_id/);
+        expect(mockQuery.mock.calls[0][1]).toEqual(['%alice%', '%alice%']);
+    });
 });
 
 describe('GET /api/v1/admin/inquiries/stats — SLA 통계', () => {
