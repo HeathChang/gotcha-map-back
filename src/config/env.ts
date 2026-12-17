@@ -40,7 +40,9 @@ export const envSchema = z.object({
         .transform((val) => val.split(',').map((s) => s.trim()).filter(Boolean)),
 
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
-    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+    // IP 하나당 전체 API 요청 수. 앱은 홈 화면 한 번에 5건 이상 부르고, 통신사 NAT 뒤의 여러 사용자가
+    // IP 하나를 같이 쓰기도 한다. 로그인류는 AUTH_RATE_LIMIT_MAX 가 따로 막는다.
+    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(600),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
 
     // auth.md: bcrypt cost >= 12 권장. 테스트 환경은 속도를 위해 낮출 수 있음.
