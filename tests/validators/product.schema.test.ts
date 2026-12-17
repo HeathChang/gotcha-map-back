@@ -55,6 +55,50 @@ describe('product.schema', () => {
                 false,
             );
         });
+
+        it('가격대·태그·품절 제외 조건을 그대로 통과시킨다', () => {
+            const r = searchProductsSchema.parse({
+                minPrice: 0,
+                maxPrice: 10000,
+                tagIds: ['tag-001', 'tag-002'],
+                excludeSoldOut: true,
+            });
+            expect(r).toMatchObject({
+                minPrice: 0,
+                maxPrice: 10000,
+                tagIds: ['tag-001', 'tag-002'],
+                excludeSoldOut: true,
+            });
+        });
+
+        it('새 조건은 모두 선택값이라 안 보내면 undefined 다(기존 앱 호환)', () => {
+            const r = searchProductsSchema.parse({ keyword: '산리오' });
+            expect(r.minPrice).toBeUndefined();
+            expect(r.maxPrice).toBeUndefined();
+            expect(r.tagIds).toBeUndefined();
+            expect(r.excludeSoldOut).toBeUndefined();
+        });
+
+        it('minPrice 와 maxPrice 가 같으면 통과, maxPrice 가 작으면 거절', () => {
+            expect(searchProductsSchema.safeParse({ minPrice: 5000, maxPrice: 5000 }).success).toBe(
+                true,
+            );
+            const r = searchProductsSchema.safeParse({ minPrice: 5000, maxPrice: 4999 });
+            expect(r.success).toBe(false);
+            expect(r.error?.issues[0].path).toEqual(['maxPrice']);
+        });
+
+        it.each([
+            ['음수 가격', { minPrice: -1 }],
+            ['소수 가격', { maxPrice: 1000.5 }],
+            ['int4 를 넘는 가격', { maxPrice: 2_147_483_648 }],
+            ['빈 태그 ID', { tagIds: [''] }],
+            ['태그 ID 에 쓸 수 없는 글자', { tagIds: ['a\u0000'] }],
+            ['너무 많은 태그', { tagIds: Array.from({ length: 21 }, (_, i) => `t${i}`) }],
+            ['문자열 boolean', { excludeSoldOut: 'false' }],
+        ])('rejects %s', (_name, body) => {
+            expect(searchProductsSchema.safeParse(body).success).toBe(false);
+        });
     });
 
     describe('productDetailQuerySchema', () => {

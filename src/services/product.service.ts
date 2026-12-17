@@ -14,6 +14,10 @@ type ListParams = {
     keyword?: string;
     category?: string;
     filter?: FilterType[];
+    minPrice?: number;
+    maxPrice?: number;
+    tagIds?: string[];
+    excludeSoldOut?: boolean;
     page?: number;
     limit?: number;
     sortBy?: string;
@@ -56,7 +60,7 @@ function toProductResponse(row: ProductRow): ProductResponse {
     };
 }
 
-function buildFilterClause(params: Pick<ListParams, 'keyword' | 'category' | 'filter'>): {
+function buildFilterClause(params: Omit<ListParams, 'page' | 'limit' | 'sortBy'>): {
     where: string;
     values: unknown[];
 } {
@@ -77,20 +81,48 @@ function buildFilterClause(params: Pick<ListParams, 'keyword' | 'category' | 'fi
     if (params.filter?.includes('NEW')) where += ' AND p.is_new = TRUE';
     if (params.filter?.includes('POPULAR')) where += ' AND p.is_popular = TRUE';
 
+    // 상품은 가격이 구간(min_price~max_price)이라, 요청 구간과 겹치는지로 판단한다.
+    if (params.minPrice !== undefined) {
+        where += ' AND p.max_price >= ?';
+        values.push(params.minPrice);
+    }
+    if (params.maxPrice !== undefined) {
+        where += ' AND p.min_price <= ?';
+        values.push(params.maxPrice);
+    }
+    if (params.tagIds && params.tagIds.length > 0) {
+        where +=
+            ' AND EXISTS (SELECT 1 FROM product_tags pt WHERE pt.product_id = p.product_id AND pt.tag_id = ANY(?))';
+        values.push(params.tagIds);
+    }
+    if (params.excludeSoldOut) {
+        // 품절 = 파는 매장이 있고, 그 매장이 모두 재고 0.
+        // stock NULL 은 "재고 미관리"라 품절로 보지 않고, 등록된 매장이 없는 상품도 남긴다.
+        where += ` AND (
+            NOT EXISTS (SELECT 1 FROM store_products sp WHERE sp.product_id = p.product_id)
+            OR EXISTS (
+                SELECT 1 FROM store_products sp
+                WHERE sp.product_id = p.product_id AND (sp.stock IS NULL OR sp.stock > 0)
+            )
+        )`;
+    }
+
     return { where, values };
 }
 
+// 조회수·가격·등록 시각이 같은 상품끼리 순서가 정해지지 않으면 다음 페이지에서 중복되거나 빠진다.
+// product_id 로 동점을 깨 페이지 사이 순서를 고정한다.
 function resolveOrderBy(sortBy?: string): string {
     switch (sortBy) {
         case 'popular':
-            return 'ORDER BY p.view_count DESC';
+            return 'ORDER BY p.view_count DESC, p.product_id';
         case 'price_asc':
-            return 'ORDER BY p.min_price ASC';
+            return 'ORDER BY p.min_price ASC, p.product_id';
         case 'price_desc':
-            return 'ORDER BY p.max_price DESC';
+            return 'ORDER BY p.max_price DESC, p.product_id';
         case 'new':
         default:
-            return 'ORDER BY p.created_at DESC';
+            return 'ORDER BY p.created_at DESC, p.product_id';
     }
 }
 
