@@ -989,7 +989,7 @@
             "description": "제품 생성 (이미지·태그 동시 등록, 감사 로그 기록)",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"productName\": \"productName\",\n  \"productManufacturer\": \"productManufacturer\",\n  \"productInfo\": \"productInfo\",\n  \"category\": \"category\",\n  \"minPrice\": 0,\n  \"maxPrice\": 0,\n  \"imageUrl\": \"https://example.com\",\n  \"isNew\": true,\n  \"isPopular\": true,\n  \"genderTarget\": \"M\",\n  \"images\": [\n    \"https://example.com\"\n  ],\n  \"tagIds\": [\n    \"sample-id\"\n  ]\n}",
+              "raw": "{\n  \"productName\": \"productName\",\n  \"productManufacturer\": \"productManufacturer\",\n  \"productInfo\": \"productInfo\",\n  \"category\": \"category\",\n  \"minPrice\": 0,\n  \"maxPrice\": 50000,\n  \"imageUrl\": \"https://example.com\",\n  \"isNew\": true,\n  \"isPopular\": true,\n  \"genderTarget\": \"M\",\n  \"images\": [\n    \"https://example.com\"\n  ],\n  \"tagIds\": [\n    \"sample-id\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1081,7 +1081,7 @@
             "description": "제품 수정 (부분 업데이트, images/tagIds 명시 시 전체 교체, 감사 로그 기록)",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"productName\": \"productName\",\n  \"productManufacturer\": \"productManufacturer\",\n  \"productInfo\": \"productInfo\",\n  \"category\": \"category\",\n  \"minPrice\": 0,\n  \"maxPrice\": 0,\n  \"imageUrl\": \"https://example.com\",\n  \"isNew\": true,\n  \"isPopular\": true,\n  \"genderTarget\": \"M\",\n  \"images\": [\n    \"https://example.com\"\n  ],\n  \"tagIds\": [\n    \"sample-id\"\n  ]\n}",
+              "raw": "{\n  \"productName\": \"productName\",\n  \"productManufacturer\": \"productManufacturer\",\n  \"productInfo\": \"productInfo\",\n  \"category\": \"category\",\n  \"minPrice\": 0,\n  \"maxPrice\": 50000,\n  \"imageUrl\": \"https://example.com\",\n  \"isNew\": true,\n  \"isPopular\": true,\n  \"genderTarget\": \"M\",\n  \"images\": [\n    \"https://example.com\"\n  ],\n  \"tagIds\": [\n    \"sample-id\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2833,7 +2833,7 @@
             "description": "상품 검색 (POST body)",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"keyword\": \"keyword\",\n  \"category\": \"category\",\n  \"filter\": [\n    \"FEMALE\"\n  ],\n  \"page\": 1,\n  \"limit\": 20,\n  \"sortBy\": \"popular\"\n}",
+              "raw": "{\n  \"keyword\": \"keyword\",\n  \"category\": \"category\",\n  \"filter\": [\n    \"FEMALE\"\n  ],\n  \"minPrice\": 0,\n  \"maxPrice\": 50000,\n  \"tagIds\": [\n    \"sample-id\"\n  ],\n  \"excludeSoldOut\": true,\n  \"page\": 1,\n  \"limit\": 20,\n  \"sortBy\": \"popular\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2956,7 +2956,7 @@
             "description": "주변 매장 조회 (위경도 + 반경 km)",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"lat\": 37.5665,\n  \"lon\": 126.978,\n  \"radiusKm\": 5\n}",
+              "raw": "{\n  \"lat\": 37.5665,\n  \"lon\": 126.978,\n  \"radiusKm\": 5,\n  \"limit\": 20\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3096,7 +3096,7 @@
       "name": "User",
       "item": [
         {
-          "name": "GET /api/v1/users — 사용자 단건 조회 (userId 쿼리)",
+          "name": "GET /api/v1/users — 본인 정보 조회 (userId 쿼리 — 인증 필요, 본인만)",
           "request": {
             "method": "GET",
             "header": [],
@@ -3117,13 +3117,13 @@
                 }
               ]
             },
-            "description": "사용자 단건 조회 (userId 쿼리)",
+            "description": "본인 정보 조회 (userId 쿼리 — 인증 필요, 본인만)",
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "",
+                  "value": "{{accessToken}}",
                   "type": "string"
                 }
               ]
@@ -3298,6 +3298,37 @@
                 }
               }
             },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/v1/users/withdraw — 회원탈퇴 (soft-delete: user_status=-1, 보유 refresh 토큰 전체 무효화)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "withdraw"
+              ]
+            },
+            "description": "회원탈퇴 (soft-delete: user_status=-1, 보유 refresh 토큰 전체 무효화)",
             "auth": {
               "type": "bearer",
               "bearer": [

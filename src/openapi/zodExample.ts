@@ -37,6 +37,7 @@ export function exampleFromZod(schema: ZodTypeAny, key?: string): unknown {
             if (key === 'radiusKm') return 5;
             if (key === 'page') return 1;
             if (key === 'limit') return 20;
+            if (key === 'maxPrice') return 50000;
             return 0;
         }
         case 'ZodBoolean':
