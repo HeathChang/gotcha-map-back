@@ -93,6 +93,7 @@ describe('product.schema', () => {
             ['소수 가격', { maxPrice: 1000.5 }],
             ['int4 를 넘는 가격', { maxPrice: 2_147_483_648 }],
             ['빈 태그 ID', { tagIds: [''] }],
+            ['태그 ID 에 쓸 수 없는 글자', { tagIds: ['a\u0000'] }],
             ['너무 많은 태그', { tagIds: Array.from({ length: 21 }, (_, i) => `t${i}`) }],
             ['문자열 boolean', { excludeSoldOut: 'false' }],
         ])('rejects %s', (_name, body) => {

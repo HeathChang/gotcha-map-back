@@ -52,7 +52,7 @@ export const searchProductsSchema = z
         minPrice: z.number().int().nonnegative().max(MAX_PRICE).optional(),
         maxPrice: z.number().int().nonnegative().max(MAX_PRICE).optional(),
         // 고른 태그 중 하나라도 달린 상품을 찾는다(OR).
-        tagIds: z.array(z.string().min(1).max(36)).max(20).optional(),
+        tagIds: z.array(z.string().max(36).regex(/^[\w-]+$/)).max(20).optional(),
         // true 면 "파는 매장이 있는데 모두 재고 0" 인 상품을 뺀다.
         excludeSoldOut: z.boolean().optional(),
         page: z.coerce.number().int().min(1).default(1),
