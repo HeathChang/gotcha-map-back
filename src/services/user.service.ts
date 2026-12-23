@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../config/database';
 import { env } from '../config/env';
@@ -127,27 +129,71 @@ export async function getUser(userId: string) {
     return toUserResponse(row);
 }
 
+const WITHDRAWN_NICKNAME = '탈퇴한 회원';
+// 업로드 라우트가 저장하는 주소 형식(default.controller.ts). 이 형식일 때만 파일을 지운다.
+const UPLOADED_IMAGE_URL = /^\/uploads\/([0-9a-f-]+\.(?:jpg|jpeg|png|gif|webp))$/i;
+// profileImageUrl 은 회원이 직접 보내는 값이라 남의 사진이나 배너 주소일 수 있다.
+// 이미지 주소를 담는 모든 컬럼을 보고, 다른 곳에서 쓰는 파일은 지우지 않는다. 이미지 컬럼을 추가하면 여기에도 넣는다.
+const IMAGE_IN_USE_SQL = `
+    SELECT 1 FROM users WHERE strpos(profile_image_url, ?) > 0
+    UNION ALL SELECT 1 FROM products WHERE strpos(image_url, ?) > 0
+    UNION ALL SELECT 1 FROM product_images WHERE strpos(image_url, ?) > 0
+    UNION ALL SELECT 1 FROM stores WHERE strpos(image_url, ?) > 0
+    UNION ALL SELECT 1 FROM banners WHERE strpos(image_url, ?) > 0
+    UNION ALL SELECT 1 FROM store_product_overrides WHERE strpos(image_url, ?) > 0
+    LIMIT 1`;
+
 /**
- * 회원탈퇴 — soft delete. 실제 행은 보존하고 user_status 를 -1(탈퇴)로 바꾼다.
- * login/getUser 가 user_status=1 만 통과시키므로 탈퇴 후 로그인·조회가 자동 차단된다.
- * 보유 refresh 토큰을 전부 무효화해 재로그인 경로를 끊는다. (users·tokens 를 트랜잭션으로 원자 처리)
- * ※ 이메일은 UNIQUE 라 동일 이메일 재가입은 막힌다(정책상 보류 — 추후 결정).
+ * 회원탈퇴 — 즉시 익명화(개인정보 처리방침 제4조: 탈퇴 시 지체 없이 파기).
+ * users 행은 user_id 와 user_status=-1 만 의미 있게 남긴다. 관리자 감사 로그가 user_id 를 가리키기 때문이다.
+ *  - 이메일은 user_id 기반 값으로 바꿔 원래 이메일로 다시 가입할 수 있게 한다.
+ *  - 비밀번호는 아무도 모르는 값의 해시로 바꾼다(로그인은 user_status=1 조건으로도 이미 막힌다).
+ *  - 찜·문의·비밀번호 재설정 토큰·refresh 토큰은 삭제한다.
+ *  - 업로드한 프로필 사진 파일은 다른 곳에서 쓰지 않을 때만 커밋 뒤 지운다. 실패해도 탈퇴는 성공으로 둔다.
  */
 export async function withdrawUser(userId: string) {
-    await withTransaction(async (conn) => {
-        const result = (await conn.query(
-            `UPDATE users SET user_status = -1 WHERE user_id = ? AND user_status = 1`,
+    // bcrypt 는 느리므로 트랜잭션(행 잠금) 밖에서 만든다.
+    const unusablePassword = await hashPassword(randomBytes(32).toString('hex'));
+    const imageFile = await withTransaction(async (conn) => {
+        const rows = (await conn.query(
+            `SELECT profile_image_url FROM users WHERE user_id = ? AND user_status = 1 FOR UPDATE`,
             [userId],
-        )) as { affectedRows: number };
-        if (Number(result.affectedRows) === 0) {
+        )) as Array<{ profile_image_url: string | null }>;
+        if (rows.length === 0) {
             throw new NotFoundError('사용자를 찾을 수 없습니다.', 'USER_NOT_FOUND');
         }
         await conn.query(
-            `UPDATE refresh_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL`,
-            [userId],
+            `UPDATE users
+                SET user_status = -1,
+                    email = ?,
+                    password = ?,
+                    nickname = ?,
+                    gender = NULL,
+                    profile_image_url = NULL,
+                    updated_at = CURRENT_TIMESTAMP
+              WHERE user_id = ?`,
+            [`withdrawn-${userId}@deleted.invalid`, unusablePassword, WITHDRAWN_NICKNAME, userId],
         );
+        await conn.query(`DELETE FROM bookmarks WHERE user_id = ?`, [userId]);
+        await conn.query(`DELETE FROM inquiries WHERE user_id = ?`, [userId]);
+        await conn.query(`DELETE FROM password_reset_tokens WHERE user_id = ?`, [userId]);
+        await conn.query(`DELETE FROM refresh_tokens WHERE user_id = ?`, [userId]);
+
+        const file = UPLOADED_IMAGE_URL.exec(rows[0].profile_image_url ?? '')?.[1];
+        if (!file) return null;
+        const inUse = (await conn.query(IMAGE_IN_USE_SQL, Array(6).fill(file))) as unknown[];
+        return inUse.length === 0 ? file : null;
     });
+    if (imageFile) await removeUploadedImage(imageFile, userId);
     logger.warn('user.withdrawn', { userId });
+}
+
+async function removeUploadedImage(file: string, userId: string) {
+    try {
+        await fs.unlink(path.join('uploads', file));
+    } catch (err) {
+        logger.warn('user.withdrawn.image_unlink_failed', { userId, error: (err as Error).message });
+    }
 }
 
 export async function updateUser(

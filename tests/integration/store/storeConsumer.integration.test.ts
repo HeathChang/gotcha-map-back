@@ -92,6 +92,30 @@ describe('getStoreCatalog — 매장 취급 상품', () => {
         // productId 가 null 이면 override_id 를 카드 키로 사용
         expect(list[1]).toMatchObject({ productId: 'o1', productName: '매장 한정 신상', source: 'store', minPrice: 9900 });
     });
+
+    it('storeOnly: 매장 신규 상품만 true, 카탈로그와 카탈로그 상품을 덮어쓴 매장 추가본은 false', async () => {
+        mockQuery
+            .mockResolvedValueOnce([storeRow()] as never)
+            .mockResolvedValueOnce([
+                {
+                    product_id: 'p1', product_name: '카탈로그상품', product_manufacturer: null,
+                    product_info: null, category: null, image_url: null,
+                    is_new: 0, is_popular: 0, gender_target: 'ALL', price: 4200, stock: 5,
+                },
+            ] as never)
+            .mockResolvedValueOnce([
+                { override_id: 'o1', product_id: null, product_name: '매장 한정 신상', product_info: null, image_url: null, price: 9900, stock: 2 },
+                { override_id: 'o2', product_id: 'p2', product_name: '매장가 상품', product_info: null, image_url: null, price: 3000, stock: 1 },
+            ] as never);
+
+        const list = (await getStoreCatalog('s1')) as Array<{ productId: string; storeOnly: boolean }>;
+
+        expect(list.map((p) => [p.productId, p.storeOnly])).toEqual([
+            ['p1', false],
+            ['o1', true],
+            ['p2', false],
+        ]);
+    });
 });
 
 describe('H5 — 소비자 매장 응답 숫자 정규화(DECIMAL 문자열 방지)', () => {

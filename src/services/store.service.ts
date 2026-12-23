@@ -376,10 +376,13 @@ export async function getStoreCatalog(storeId: string) {
         price: r.price,
         stock: r.stock,
         source: 'catalog' as const,
+        storeOnly: false,
     }));
     const overrides = overrideRows.map((r) => ({
         // productId 가 null(매장 신규 상품)이면 override_id 를 카드 키로 사용.
+        // 이 경우 상품 상세·찜 대상이 없으므로 storeOnly=true 로 알려 프론트가 상세 이동과 찜을 막게 한다.
         productId: r.product_id ?? r.override_id,
+        storeOnly: r.product_id === null,
         productName: r.product_name,
         productManufacturer: null,
         productInfo: r.product_info,
