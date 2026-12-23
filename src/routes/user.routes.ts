@@ -98,7 +98,7 @@ defineRoute(userRouter, BASE, {
     handler: userCtrl.changePassword,
 });
 
-// 회원탈퇴 — soft delete(user_status=-1). 본인만(auth). FE 호환 위해 POST 사용(body 없음).
+// 회원탈퇴 — 즉시 익명화(user_status=-1, 개인정보·활동 내역 삭제). 본인만(auth). FE 호환 위해 POST 사용(body 없음).
 defineRoute(userRouter, BASE, {
     method: 'post',
     path: '/users/withdraw',
