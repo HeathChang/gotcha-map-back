@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import { query, withTransaction } from '../config/database';
+import { query, withTransaction, type DbConnection } from '../config/database';
 import { env } from '../config/env';
 import { UserRow, JwtPayload } from '../types';
 import { hashPassword, comparePassword } from '../utils/password';
@@ -144,6 +144,26 @@ const IMAGE_IN_USE_SQL = `
     LIMIT 1`;
 
 /**
+ * 회원이 더는 쓰지 않는 사진의 파일 이름. 업로드 파일이 아니거나 다른 곳에서 쓰면 null.
+ * users 행을 바꾼 뒤 같은 트랜잭션에서 부른다. 바꾸기 전이면 본인 행 때문에 항상 "사용 중"이 된다.
+ */
+async function findUnusedImage(conn: DbConnection, url: string | null): Promise<string | null> {
+    const file = UPLOADED_IMAGE_URL.exec(url ?? '')?.[1];
+    if (!file) return null;
+    const inUse = await conn.query<unknown[]>(IMAGE_IN_USE_SQL, Array(6).fill(file));
+    return inUse.length === 0 ? file : null;
+}
+
+/** 파일은 되돌릴 수 없으므로 커밋 뒤에 부른다. 실패해도 요청은 성공으로 둔다. */
+async function removeUploadedImage(file: string, userId: string) {
+    try {
+        await fs.unlink(path.join('uploads', file));
+    } catch (err) {
+        logger.warn('user.image_unlink_failed', { userId, error: (err as Error).message });
+    }
+}
+
+/**
  * 회원탈퇴 — 즉시 익명화(개인정보 처리방침 제4조: 탈퇴 시 지체 없이 파기).
  * users 행은 user_id 와 user_status=-1 만 의미 있게 남긴다. 관리자 감사 로그가 user_id 를 가리키기 때문이다.
  *  - 이메일은 user_id 기반 값으로 바꿔 원래 이메일로 다시 가입할 수 있게 한다.
@@ -178,36 +198,40 @@ export async function withdrawUser(userId: string) {
         await conn.query(`DELETE FROM inquiries WHERE user_id = ?`, [userId]);
         await conn.query(`DELETE FROM password_reset_tokens WHERE user_id = ?`, [userId]);
         await conn.query(`DELETE FROM refresh_tokens WHERE user_id = ?`, [userId]);
-
-        const file = UPLOADED_IMAGE_URL.exec(rows[0].profile_image_url ?? '')?.[1];
-        if (!file) return null;
-        const inUse = (await conn.query(IMAGE_IN_USE_SQL, Array(6).fill(file))) as unknown[];
-        return inUse.length === 0 ? file : null;
+        return findUnusedImage(conn, rows[0].profile_image_url);
     });
     if (imageFile) await removeUploadedImage(imageFile, userId);
     logger.warn('user.withdrawn', { userId });
 }
 
-async function removeUploadedImage(file: string, userId: string) {
-    try {
-        await fs.unlink(path.join('uploads', file));
-    } catch (err) {
-        logger.warn('user.withdrawn.image_unlink_failed', { userId, error: (err as Error).message });
-    }
-}
-
+/**
+ * 회원 정보 수정. 사진을 바꾸거나 지우면(빈 문자열) 이전 사진 파일도 지운다.
+ * 남겨 두면 users 행이 가리키지 않아 탈퇴할 때도 지울 수 없다.
+ */
 export async function updateUser(
     userId: string,
     data: { email?: string; nickname?: string; gender?: string; profileImageUrl?: string },
 ) {
-    let result: { affectedRows: number };
+    let oldImageFile: string | null;
     try {
-        result = await query<{ affectedRows: number }>(
-            `UPDATE users SET email = COALESCE(?, email), nickname = COALESCE(?, nickname),
-             gender = COALESCE(?, gender), profile_image_url = COALESCE(?, profile_image_url)
-             WHERE user_id = ? AND user_status = 1`,
-            [data.email, data.nickname, data.gender, data.profileImageUrl, userId],
-        );
+        oldImageFile = await withTransaction(async (conn) => {
+            const rows = await conn.query<Array<{ profile_image_url: string | null }>>(
+                `SELECT profile_image_url FROM users WHERE user_id = ? AND user_status = 1 FOR UPDATE`,
+                [userId],
+            );
+            if (rows.length === 0) {
+                throw new NotFoundError('사용자를 찾을 수 없습니다.', 'USER_NOT_FOUND');
+            }
+            await conn.query(
+                `UPDATE users SET email = COALESCE(?, email), nickname = COALESCE(?, nickname),
+                 gender = COALESCE(?, gender), profile_image_url = COALESCE(?, profile_image_url)
+                 WHERE user_id = ?`,
+                [data.email, data.nickname, data.gender, data.profileImageUrl, userId],
+            );
+            if (data.profileImageUrl === undefined) return null;
+            // 같은 주소를 다시 보낸 경우는 본인 행이 "사용 중"으로 잡혀 지우지 않는다.
+            return findUnusedImage(conn, rows[0].profile_image_url);
+        });
     } catch (err) {
         // email 은 UNIQUE — 다른 회원 이메일로 변경 시도 시 UNIQUE 위반(23505). signup 과 동일하게 409 로 변환(500 방지).
         if (isDuplicateEntryError(err)) {
@@ -215,9 +239,7 @@ export async function updateUser(
         }
         throw err;
     }
-    if (Number(result.affectedRows) === 0) {
-        throw new NotFoundError('사용자를 찾을 수 없습니다.', 'USER_NOT_FOUND');
-    }
+    if (oldImageFile) await removeUploadedImage(oldImageFile, userId);
     return getUser(userId);
 }
 
