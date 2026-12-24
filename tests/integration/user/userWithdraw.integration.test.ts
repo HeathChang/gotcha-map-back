@@ -30,9 +30,10 @@ function runTx(connQuery: jest.Mock) {
     );
 }
 
-function txReturning(profileImageUrl: string | null, imageUsedElsewhere = false) {
+function txReturning(profileImageUrl: string | null, imageUsedElsewhere = false, postedUrls: string[] = []) {
     return jest.fn(async (sql: string, _params?: unknown[]): Promise<unknown> => {
         if (/FOR UPDATE/.test(sql)) return [{ profile_image_url: profileImageUrl }];
+        if (/jsonb_array_elements_text/.test(sql)) return postedUrls.map((url) => ({ url }));
         if (/strpos/.test(sql)) return imageUsedElsewhere ? [{ '?column?': 1 }] : [];
         return { affectedRows: 1 }; // UPDATE users, DELETE 4건
     });
@@ -63,18 +64,18 @@ describe('withdrawUser — 즉시 익명화', () => {
         expect(userId).toBe('u1');
     });
 
-    it('찜, 문의, 재설정 토큰, refresh 토큰을 삭제한다', async () => {
+    it('활동 내역과 토큰을 모두 삭제한다', async () => {
         const connQuery = txReturning(null);
         runTx(connQuery);
 
         await withdrawUser('u1');
 
-        expect(connQuery.mock.calls.slice(2)).toEqual([
-            ['DELETE FROM bookmarks WHERE user_id = ?', ['u1']],
-            ['DELETE FROM inquiries WHERE user_id = ?', ['u1']],
-            ['DELETE FROM password_reset_tokens WHERE user_id = ?', ['u1']],
-            ['DELETE FROM refresh_tokens WHERE user_id = ?', ['u1']],
+        const deletes = connQuery.mock.calls.filter(([sql]) => /^DELETE/.test(sql));
+        expect(deletes.map(([sql]) => /FROM (\w+)/.exec(sql)![1]).sort()).toEqual([
+            'bookmarks', 'content_reports', 'inquiries', 'password_reset_tokens', 'refresh_tokens',
+            'stock_posts', 'store_reports', 'store_reviews', 'user_blocks',
         ]);
+        for (const [, params] of deletes) expect(new Set(params)).toEqual(new Set(['u1']));
     });
 
     it('업로드한 프로필 사진 파일을 지운다', async () => {
@@ -87,6 +88,17 @@ describe('withdrawUser — 즉시 익명화', () => {
         );
     });
 
+    it('리뷰, 입고 소식, 제보에 올린 사진 파일도 지운다', async () => {
+        runTx(txReturning(null, false, ['/uploads/aaaa-1.jpg', '/uploads/bbbb-2.png', '/uploads/aaaa-1.jpg']));
+
+        await withdrawUser('u1');
+
+        expect(mockUnlink.mock.calls.map(([file]) => file)).toEqual([
+            path.join('uploads', 'aaaa-1.jpg'),
+            path.join('uploads', 'bbbb-2.png'),
+        ]);
+    });
+
     it('배너나 다른 회원이 쓰는 사진이면 파일을 지우지 않는다', async () => {
         const connQuery = txReturning('/uploads/3f1c2a9e-1111-4222-8333-123456789abc.jpg', true);
         runTx(connQuery);
@@ -94,7 +106,7 @@ describe('withdrawUser — 즉시 익명화', () => {
         await withdrawUser('u1');
 
         const [sql, params] = connQuery.mock.calls.find(([q]) => /strpos/.test(q))!;
-        for (const table of ['users', 'products', 'product_images', 'stores', 'banners', 'store_product_overrides']) {
+        for (const table of ['users', 'products', 'product_images', 'stores', 'banners', 'store_product_overrides', 'store_reports', 'store_reviews', 'stock_posts']) {
             expect(sql).toContain(`FROM ${table} WHERE`);
         }
         expect(params).toHaveLength((sql.match(/\?/g) ?? []).length);

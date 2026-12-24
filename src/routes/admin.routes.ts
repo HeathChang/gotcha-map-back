@@ -11,6 +11,7 @@ import * as adminUserCtrl from '../controllers/adminUser.controller';
 import * as adminProductCtrl from '../controllers/adminProduct.controller';
 import * as adminStoreProductCtrl from '../controllers/adminStoreProduct.controller';
 import * as adminManagementCtrl from '../controllers/adminManagement.controller';
+import * as adminCommunityCtrl from '../controllers/adminCommunity.controller';
 import * as defaultCtrl from '../controllers/default.controller';
 import { defineRoute } from '../openapi/defineRoute';
 import { requireStoreOwnership } from '../middleware/adminAuth.middleware';
@@ -47,6 +48,18 @@ import {
     adminUpdateUserStatusSchema,
     adminUserListQuerySchema,
 } from '../validators/admin.schema';
+import { adminBulkImportSchema } from '../validators/bulkImport.schema';
+import {
+    adminContentReportListQuerySchema,
+    adminResolveContentReportSchema,
+    adminResolveStoreReportSchema,
+    adminStoreReportListQuerySchema,
+} from '../validators/community.schema';
+import {
+    adminChangeMyPasswordSchema,
+    adminOwnerApplicationListQuerySchema,
+    adminResolveOwnerApplicationSchema,
+} from '../validators/ownerApplication.schema';
 
 export const adminRouter = Router();
 const BASE = '/api/v1/admin';
@@ -92,6 +105,17 @@ defineRoute(adminRouter, BASE, {
     summary: '현재 어드민 프로필 조회',
     adminAuth: true,
     handler: adminCtrl.me,
+});
+
+defineRoute(adminRouter, BASE, {
+    method: 'patch',
+    path: '/me/password',
+    tag: 'Admin',
+    summary: '내 비밀번호 변경 (모든 기기에서 로그아웃)',
+    pre: [adminAuthLimiter],
+    adminAuth: true,
+    body: adminChangeMyPasswordSchema,
+    handler: adminManagementCtrl.changeMyPassword,
 });
 
 defineRoute(adminRouter, BASE, {
@@ -166,6 +190,78 @@ defineRoute(adminRouter, BASE, {
     adminRoles: ['admin', 'staff'],
     body: adminCreateStoreSchema,
     handler: adminStoreCtrl.create,
+});
+
+// '/stores/:storeId' 보다 먼저 등록한다. 뒤에 두면 'import' 가 매장 ID 로 읽힌다.
+defineRoute(adminRouter, BASE, {
+    method: 'post',
+    path: '/stores/import',
+    tag: 'Admin',
+    summary: '매장 한꺼번에 등록 (dryRun=true 면 결과만 미리 보기, 감사 로그 기록)',
+    adminAuth: true,
+    adminRoles: ['admin', 'staff'],
+    body: adminBulkImportSchema,
+    handler: adminCommunityCtrl.bulkStores,
+});
+
+defineRoute(adminRouter, BASE, {
+    method: 'post',
+    path: '/products/import',
+    tag: 'Admin',
+    summary: '상품 한꺼번에 등록 (dryRun=true 면 결과만 미리 보기, 감사 로그 기록)',
+    adminAuth: true,
+    adminRoles: ['admin', 'staff'],
+    body: adminBulkImportSchema,
+    handler: adminCommunityCtrl.bulkProducts,
+});
+
+// ----------------------------------------------------------------
+// Admin Community (제보, 신고)
+// ----------------------------------------------------------------
+
+defineRoute(adminRouter, BASE, {
+    method: 'get',
+    path: '/store-reports',
+    tag: 'Admin',
+    summary: '매장 제보와 수정 제안 목록 (근처 매장, 같은 제보 수 포함)',
+    adminAuth: true,
+    adminRoles: ['admin', 'staff'],
+    query: adminStoreReportListQuerySchema,
+    handler: adminCommunityCtrl.listStoreReports,
+});
+
+defineRoute(adminRouter, BASE, {
+    method: 'patch',
+    path: '/store-reports/:reportId',
+    tag: 'Admin',
+    summary: '제보 승인 또는 반려 (감사 로그 기록)',
+    adminAuth: true,
+    adminRoles: ['admin', 'staff'],
+    pathParams: [{ name: 'reportId', description: '제보 ID' }],
+    body: adminResolveStoreReportSchema,
+    handler: adminCommunityCtrl.resolveStore,
+});
+
+defineRoute(adminRouter, BASE, {
+    method: 'get',
+    path: '/content-reports',
+    tag: 'Admin',
+    summary: '신고된 글 목록 (글 단위로 묶음)',
+    adminAuth: true,
+    adminRoles: ['admin', 'staff'],
+    query: adminContentReportListQuerySchema,
+    handler: adminCommunityCtrl.listContentReports,
+});
+
+defineRoute(adminRouter, BASE, {
+    method: 'patch',
+    path: '/content-reports',
+    tag: 'Admin',
+    summary: '신고된 글 숨기기 또는 신고 넘기기 (감사 로그 기록)',
+    adminAuth: true,
+    adminRoles: ['admin', 'staff'],
+    body: adminResolveContentReportSchema,
+    handler: adminCommunityCtrl.resolveContent,
 });
 
 defineRoute(adminRouter, BASE, {
@@ -485,7 +581,8 @@ defineRoute(adminRouter, BASE, {
     summary: '관리자 이미지 업로드 (multipart/form-data, field=image, max 5MB) → { imageUrl }',
     adminAuth: true,
     adminRoles: ['admin', 'staff'],
-    pre: [imageUpload.single('image')],
+    // 인증 뒤에 받는다. pre 에 두면 로그인하지 않은 요청의 파일도 디스크에 저장된다.
+    postAuth: [imageUpload.single('image')],
     handler: defaultCtrl.uploadImage,
 });
 
@@ -618,6 +715,30 @@ defineRoute(adminRouter, BASE, {
     adminRoles: ['admin'],
     body: adminCreateAdminSchema,
     handler: adminManagementCtrl.create,
+});
+
+// 계정을 만드는 일이라 운영자 관리와 같은 admin 전용이다.
+defineRoute(adminRouter, BASE, {
+    method: 'get',
+    path: '/owner-applications',
+    tag: 'Admin',
+    summary: '매장 관리자 계정 신청 목록 (처리 30일 뒤 자동 삭제)',
+    adminAuth: true,
+    adminRoles: ['admin'],
+    query: adminOwnerApplicationListQuerySchema,
+    handler: adminCommunityCtrl.listApplications,
+});
+
+defineRoute(adminRouter, BASE, {
+    method: 'patch',
+    path: '/owner-applications/:applicationId',
+    tag: 'Admin',
+    summary: '신청 승인(점주 계정 생성, 임시 비밀번호 1회 표시) 또는 반려',
+    adminAuth: true,
+    adminRoles: ['admin'],
+    pathParams: [{ name: 'applicationId', description: '신청 ID' }],
+    body: adminResolveOwnerApplicationSchema,
+    handler: adminCommunityCtrl.resolveApplication,
 });
 
 defineRoute(adminRouter, BASE, {

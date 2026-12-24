@@ -6,6 +6,7 @@ import { bookmarkRouter } from './bookmark.routes';
 import { defaultRouter } from './default.routes';
 import { authRouter } from './auth.routes';
 import { adminRouter } from './admin.routes';
+import { communityRouter } from './community.routes';
 
 export const router = Router();
 
@@ -32,6 +33,9 @@ router.use('/store', storeRouter);
 
 // POST /api/v1/bookmarks, GET /api/v1/bookmarks/stores, ...
 router.use('/bookmarks', bookmarkRouter);
+
+// GET /api/v1/community/reviews, POST /api/v1/community/stock-posts, ...
+router.use('/community', communityRouter);
 
 // GET /api/v1/tag/tags, GET /api/v1/announces, ...
 router.use('/', defaultRouter);

@@ -44,7 +44,10 @@ export const adminCreateStoreSchema = z.object({
 export type AdminCreateStoreInput = z.infer<typeof adminCreateStoreSchema>;
 
 // PATCH 라 모든 필드를 optional 로. lat/lon 은 짝으로 들어와야 한다.
-export const adminUpdateStoreSchema = adminCreateStoreSchema.partial().refine(
+export const adminUpdateStoreSchema = adminCreateStoreSchema.partial().extend({
+    /** 문을 닫은 매장을 지도에서 숨기거나 다시 보이게 한다. */
+    isClosed: z.boolean().optional(),
+}).refine(
     (data) => (data.lat === undefined) === (data.lon === undefined),
     { message: 'lat 과 lon 은 함께 보내야 합니다.' },
 );

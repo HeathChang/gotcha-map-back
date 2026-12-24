@@ -26,7 +26,8 @@ describe('getStoreGachaList — 가격 비교 옵션 A 병합', () => {
     it('가격 오름차순 통합 정렬 — 최저가가 override(추가본)여도 최상단 + source 플래그', async () => {
         mockQuery
             .mockResolvedValueOnce([storeRow({ store_id: 's1', price: 7000, stock: 3 })] as never)  // catalog(비쌈)
-            .mockResolvedValueOnce([storeRow({ store_id: 's2', price: 5000, stock: 1 })] as never); // override(최저가)
+            .mockResolvedValueOnce([storeRow({ store_id: 's2', price: 5000, stock: 1 })] as never)  // override(최저가)
+            .mockResolvedValueOnce([] as never);                                                   // 이용자 제보 없음
 
         const list = (await getStoreGachaList('p1')) as Array<{ source: string; price: number }>;
 
@@ -41,11 +42,24 @@ describe('getStoreGachaList — 가격 비교 옵션 A 병합', () => {
     it('동일 가격이면 안정 정렬로 catalog(원본)을 store(추가본)보다 앞에 둔다', async () => {
         mockQuery
             .mockResolvedValueOnce([storeRow({ store_id: 's1', price: 5000, stock: 3 })] as never)  // catalog
-            .mockResolvedValueOnce([storeRow({ store_id: 's2', price: 5000, stock: 1 })] as never); // override(동가)
+            .mockResolvedValueOnce([storeRow({ store_id: 's2', price: 5000, stock: 1 })] as never)  // override(동가)
+            .mockResolvedValueOnce([] as never);                                                   // 이용자 제보 없음
 
         const list = (await getStoreGachaList('p1')) as Array<{ source: string; price: number }>;
 
         expect(list.map((x) => x.source)).toEqual(['catalog', 'store']);
+    });
+
+    it('이용자가 올린 가격은 본 날짜와 함께 source=user 로 섞인다', async () => {
+        mockQuery
+            .mockResolvedValueOnce([storeRow({ store_id: 's1', price: 5000, stock: 3 })] as never)
+            .mockResolvedValueOnce([] as never)
+            .mockResolvedValueOnce([storeRow({ store_id: 's3', price: 4000, seen_on: '2026-12-20' })] as never);
+
+        const list = await getStoreGachaList('p1');
+
+        expect(list[0]).toMatchObject({ storeId: 's3', price: 4000, stock: null, source: 'user', seenOn: '2026-12-20' });
+        expect(list[1]).toMatchObject({ storeId: 's1', source: 'catalog' });
     });
 });
 
