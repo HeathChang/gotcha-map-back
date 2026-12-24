@@ -105,6 +105,7 @@ export interface StoreRow {
     rating: number;
     created_at: Date;
     updated_at: Date;
+    closed_at?: Date | null;
 }
 
 // 매장별 가격·재고 (가격 비교 정본). admin/staff 전 매장, member 자기 매장.

@@ -57,6 +57,7 @@ defineRoute(defaultRouter, BASE, {
     tag: 'Upload',
     summary: '이미지 업로드 (multipart/form-data, field=image, max 5MB)',
     auth: true,
-    pre: [imageUpload.single('image')],
+    // 인증 뒤에 받는다. pre 에 두면 로그인하지 않은 요청의 파일도 디스크에 저장된다.
+    postAuth: [imageUpload.single('image')],
     handler: defaultCtrl.uploadImage,
 });

@@ -3,10 +3,11 @@ import { StoreRow } from '../types';
 import { NotFoundError } from '../utils/errors';
 import { writeAuditLog } from './admin.service';
 import type { AuditActor } from './adminTag.service';
+import { STOCK_POST_DAYS } from '../validators/community.schema';
 
 const STORE_COLUMNS = `
     store_id, name, address, lat, lon, phone, description,
-    image_url, opening_hours, rating, created_at, updated_at
+    image_url, opening_hours, rating, created_at, updated_at, closed_at
 `;
 
 export type StoreResponse = {
@@ -20,6 +21,8 @@ export type StoreResponse = {
     imageUrl: string | null;
     openingHours: string | null;
     rating: number;
+    /** 문을 닫아 지도와 가격 비교에서 숨긴 매장 */
+    isClosed: boolean;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -37,6 +40,7 @@ function toStoreResponse(row: StoreRow): StoreResponse {
         imageUrl: row.image_url,
         openingHours: row.opening_hours,
         rating: Number(row.rating),
+        isClosed: !!row.closed_at,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
     };
@@ -55,22 +59,30 @@ export async function getNearStoreList(
     const sql = `
         SELECT * FROM (
             SELECT ${STORE_COLUMNS},
+                (SELECT COUNT(*) FROM stock_posts p
+                  WHERE p.store_id = stores.store_id AND p.hidden_at IS NULL
+                    AND p.seen_on >= CURRENT_DATE - ${STOCK_POST_DAYS}) AS recent_stock_count,
                 (6371 * ACOS(LEAST(1.0, GREATEST(-1.0,
                     COS(RADIANS(?)) * COS(RADIANS(lat)) *
                     COS(RADIANS(lon) - RADIANS(?)) +
                     SIN(RADIANS(?)) * SIN(RADIANS(lat))
                 )))) AS distance
             FROM stores
+            WHERE closed_at IS NULL
         ) AS nearby
         WHERE distance <= ?
         ORDER BY distance ASC
         LIMIT ?
     `;
-    const rows = await query<Array<StoreRow & { distance: number }>>(
+    const rows = await query<Array<StoreRow & { distance: number; recent_stock_count: number }>>(
         sql,
         [lat, lon, lat, radiusKm, limit],
     );
-    return rows.map((row) => ({ ...toStoreResponse(row), distance: Number(row.distance) }));
+    return rows.map((row) => ({
+        ...toStoreResponse(row),
+        distance: Number(row.distance),
+        recentStockCount: Number(row.recent_stock_count ?? 0),
+    }));
 }
 
 export async function getStore(storeId: string) {
@@ -82,6 +94,24 @@ export async function getStore(storeId: string) {
         throw new NotFoundError('매장을 찾을 수 없습니다.', 'STORE_NOT_FOUND');
     }
     return toStoreResponse(rows[0]);
+}
+
+/** 소비자 매장 상세. 리뷰 평균은 숨긴 리뷰를 빼고 계산한다. 리뷰가 없으면 null. */
+export async function getStoreDetail(storeId: string) {
+    const [store, rows] = await Promise.all([
+        getStore(storeId),
+        query<Array<{ review_count: number; review_average: string | null }>>(
+            `SELECT COUNT(*) AS review_count, AVG(rating) AS review_average
+               FROM store_reviews WHERE store_id = ? AND hidden_at IS NULL`,
+            [storeId],
+        ),
+    ]);
+    const average = rows[0]?.review_average ?? null;
+    return {
+        ...store,
+        reviewCount: Number(rows[0]?.review_count ?? 0),
+        reviewAverage: average === null ? null : Math.round(Number(average) * 10) / 10,
+    };
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -110,6 +140,7 @@ export interface UpdateStoreParams {
     imageUrl?: string | null;
     openingHours?: string | null;
     rating?: number;
+    isClosed?: boolean;
 }
 
 export async function listStoresForAdmin(params: { q?: string; page: number; limit: number }) {
@@ -129,7 +160,8 @@ export async function listStoresForAdmin(params: { q?: string; page: number; lim
     const total = Number(countRows[0]?.total ?? 0);
 
     const rows = await query<StoreRow[]>(
-        `SELECT ${STORE_COLUMNS} FROM stores ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        // 한꺼번에 등록한 줄은 created_at 이 모두 같다. id 로 순서를 고정해야 쪽 사이에 빠지거나 겹치지 않는다.
+        `SELECT ${STORE_COLUMNS} FROM stores ${where} ORDER BY created_at DESC, store_id LIMIT ? OFFSET ?`,
         [...args, params.limit, offset],
     );
     return {
@@ -192,7 +224,7 @@ export async function updateStore(
     const fields: string[] = [];
     const args: Array<string | number | null> = [];
 
-    const fieldMap: Array<[keyof UpdateStoreParams, string]> = [
+    const fieldMap: Array<[Exclude<keyof UpdateStoreParams, 'isClosed'>, string]> = [
         ['name', 'name'],
         ['address', 'address'],
         ['lat', 'lat'],
@@ -209,6 +241,9 @@ export async function updateStore(
             fields.push(`${column} = ?`);
             args.push(value as string | number | null);
         }
+    }
+    if (params.isClosed !== undefined && params.isClosed !== before.isClosed) {
+        fields.push(params.isClosed ? 'closed_at = CURRENT_TIMESTAMP' : 'closed_at = NULL');
     }
     // 변경할 필드가 없으면 no-op. tag/announcement 와 동일하게 감사 로그도 남기지 않는다.
     if (fields.length === 0) {
@@ -269,7 +304,7 @@ export async function getStoreGachaList(productId: string) {
                sp.price, sp.stock
         FROM store_products sp
         JOIN stores s ON sp.store_id = s.store_id
-        WHERE sp.product_id = ?
+        WHERE sp.product_id = ? AND s.closed_at IS NULL
         ORDER BY sp.price ASC
     `;
     const overrideSql = `
@@ -278,12 +313,30 @@ export async function getStoreGachaList(productId: string) {
                o.price, o.stock
         FROM store_product_overrides o
         JOIN stores s ON o.store_id = s.store_id
-        WHERE o.product_id = ?
+        WHERE o.product_id = ? AND s.closed_at IS NULL
         ORDER BY o.price ASC
     `;
-    const [catalogRows, overrideRows] = await Promise.all([
+    // 이용자가 올린 입고 소식의 가격. 매장마다 가장 최근 것 하나만 쓴다.
+    // 운영자나 점주가 넣은 가격이 있는 매장은 그 가격이 우선이므로 뺀다.
+    const reportedSql = `
+        SELECT DISTINCT ON (s.store_id)
+               s.store_id, s.name, s.address, s.lat, s.lon, s.phone, s.description,
+               s.image_url, s.opening_hours, s.rating, s.created_at, s.updated_at,
+               p.price, to_char(p.seen_on, 'YYYY-MM-DD') AS seen_on
+        FROM stock_posts p
+        JOIN stores s ON p.store_id = s.store_id
+        WHERE p.product_id = ? AND p.price IS NOT NULL AND p.hidden_at IS NULL
+          AND p.seen_on >= CURRENT_DATE - ${STOCK_POST_DAYS} AND s.closed_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM store_products sp
+                           WHERE sp.store_id = p.store_id AND sp.product_id = p.product_id)
+          AND NOT EXISTS (SELECT 1 FROM store_product_overrides o
+                           WHERE o.store_id = p.store_id AND o.product_id = p.product_id)
+        ORDER BY s.store_id, p.seen_on DESC, p.created_at DESC
+    `;
+    const [catalogRows, overrideRows, reportedRows] = await Promise.all([
         query<Array<StoreRow & { price: number; stock: number | null }>>(catalogSql, [productId]),
         query<Array<StoreRow & { price: number; stock: number | null }>>(overrideSql, [productId]),
+        query<Array<StoreRow & { price: number; seen_on: string }>>(reportedSql, [productId]),
     ]);
 
     const combined = [
@@ -298,6 +351,13 @@ export async function getStoreGachaList(productId: string) {
             price: row.price,
             stock: row.stock,
             source: 'store' as const,
+        })),
+        ...reportedRows.map((row) => ({
+            ...toStoreResponse(row),
+            price: row.price,
+            stock: null,
+            source: 'user' as const,
+            seenOn: row.seen_on,
         })),
     ];
 

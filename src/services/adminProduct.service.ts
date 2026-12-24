@@ -253,7 +253,7 @@ export async function listProductsForAdmin(params: {
         `SELECT ${PRODUCT_LIST_COLUMNS}
          FROM products p
          ${whereSql}
-         ORDER BY p.created_at DESC
+         ORDER BY p.created_at DESC, p.product_id
          LIMIT ? OFFSET ?`,
         [...whereArgs, params.limit, offset],
     );

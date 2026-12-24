@@ -1,8 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import { query, withTransaction, type DbConnection } from '../config/database';
+import { query, withTransaction } from '../config/database';
 import { env } from '../config/env';
 import { UserRow, JwtPayload } from '../types';
 import { hashPassword, comparePassword } from '../utils/password';
@@ -11,6 +9,7 @@ import { maskEmail } from '../utils/mask';
 import { isDuplicateEntryError } from '../utils/dbErrors';
 import { sendPasswordResetEmail } from '../utils/mailer';
 import { issueTokensForLogin, IssuedTokens } from './tokens.service';
+import { findUnusedImages, removeUploadedImages } from './uploadedImage.service';
 import {
     AuthenticationError,
     ConflictError,
@@ -130,51 +129,19 @@ export async function getUser(userId: string) {
 }
 
 const WITHDRAWN_NICKNAME = '탈퇴한 회원';
-// 업로드 라우트가 저장하는 주소 형식(default.controller.ts). 이 형식일 때만 파일을 지운다.
-const UPLOADED_IMAGE_URL = /^\/uploads\/([0-9a-f-]+\.(?:jpg|jpeg|png|gif|webp))$/i;
-// profileImageUrl 은 회원이 직접 보내는 값이라 남의 사진이나 배너 주소일 수 있다.
-// 이미지 주소를 담는 모든 컬럼을 보고, 다른 곳에서 쓰는 파일은 지우지 않는다. 이미지 컬럼을 추가하면 여기에도 넣는다.
-const IMAGE_IN_USE_SQL = `
-    SELECT 1 FROM users WHERE strpos(profile_image_url, ?) > 0
-    UNION ALL SELECT 1 FROM products WHERE strpos(image_url, ?) > 0
-    UNION ALL SELECT 1 FROM product_images WHERE strpos(image_url, ?) > 0
-    UNION ALL SELECT 1 FROM stores WHERE strpos(image_url, ?) > 0
-    UNION ALL SELECT 1 FROM banners WHERE strpos(image_url, ?) > 0
-    UNION ALL SELECT 1 FROM store_product_overrides WHERE strpos(image_url, ?) > 0
-    LIMIT 1`;
-
-/**
- * 회원이 더는 쓰지 않는 사진의 파일 이름. 업로드 파일이 아니거나 다른 곳에서 쓰면 null.
- * users 행을 바꾼 뒤 같은 트랜잭션에서 부른다. 바꾸기 전이면 본인 행 때문에 항상 "사용 중"이 된다.
- */
-async function findUnusedImage(conn: DbConnection, url: string | null): Promise<string | null> {
-    const file = UPLOADED_IMAGE_URL.exec(url ?? '')?.[1];
-    if (!file) return null;
-    const inUse = await conn.query<unknown[]>(IMAGE_IN_USE_SQL, Array(6).fill(file));
-    return inUse.length === 0 ? file : null;
-}
-
-/** 파일은 되돌릴 수 없으므로 커밋 뒤에 부른다. 실패해도 요청은 성공으로 둔다. */
-async function removeUploadedImage(file: string, userId: string) {
-    try {
-        await fs.unlink(path.join('uploads', file));
-    } catch (err) {
-        logger.warn('user.image_unlink_failed', { userId, error: (err as Error).message });
-    }
-}
 
 /**
  * 회원탈퇴 — 즉시 익명화(개인정보 처리방침 제4조: 탈퇴 시 지체 없이 파기).
  * users 행은 user_id 와 user_status=-1 만 의미 있게 남긴다. 관리자 감사 로그가 user_id 를 가리키기 때문이다.
  *  - 이메일은 user_id 기반 값으로 바꿔 원래 이메일로 다시 가입할 수 있게 한다.
  *  - 비밀번호는 아무도 모르는 값의 해시로 바꾼다(로그인은 user_status=1 조건으로도 이미 막힌다).
- *  - 찜·문의·비밀번호 재설정 토큰·refresh 토큰은 삭제한다.
- *  - 업로드한 프로필 사진 파일은 다른 곳에서 쓰지 않을 때만 커밋 뒤 지운다. 실패해도 탈퇴는 성공으로 둔다.
+ *  - 찜·문의·제보·리뷰·입고 소식·신고·차단·비밀번호 재설정 토큰·refresh 토큰은 삭제한다.
+ *  - 프로필과 글에 올린 사진 파일은 다른 곳에서 쓰지 않을 때만 커밋 뒤 지운다. 실패해도 탈퇴는 성공으로 둔다.
  */
 export async function withdrawUser(userId: string) {
     // bcrypt 는 느리므로 트랜잭션(행 잠금) 밖에서 만든다.
     const unusablePassword = await hashPassword(randomBytes(32).toString('hex'));
-    const imageFile = await withTransaction(async (conn) => {
+    const imageFiles = await withTransaction(async (conn) => {
         const rows = (await conn.query(
             `SELECT profile_image_url FROM users WHERE user_id = ? AND user_status = 1 FOR UPDATE`,
             [userId],
@@ -194,13 +161,24 @@ export async function withdrawUser(userId: string) {
               WHERE user_id = ?`,
             [`withdrawn-${userId}@deleted.invalid`, unusablePassword, WITHDRAWN_NICKNAME, userId],
         );
+        const posted = await conn.query<Array<{ url: string }>>(
+            `SELECT jsonb_array_elements_text(image_urls) AS url FROM store_reports WHERE user_id = ?
+             UNION ALL SELECT jsonb_array_elements_text(image_urls) FROM store_reviews WHERE user_id = ?
+             UNION ALL SELECT jsonb_array_elements_text(image_urls) FROM stock_posts WHERE user_id = ?`,
+            [userId, userId, userId],
+        );
+        await conn.query(`DELETE FROM store_reports WHERE user_id = ?`, [userId]);
+        await conn.query(`DELETE FROM store_reviews WHERE user_id = ?`, [userId]);
+        await conn.query(`DELETE FROM stock_posts WHERE user_id = ?`, [userId]);
+        await conn.query(`DELETE FROM content_reports WHERE reporter_id = ?`, [userId]);
+        await conn.query(`DELETE FROM user_blocks WHERE blocker_id = ? OR blocked_id = ?`, [userId, userId]);
         await conn.query(`DELETE FROM bookmarks WHERE user_id = ?`, [userId]);
         await conn.query(`DELETE FROM inquiries WHERE user_id = ?`, [userId]);
         await conn.query(`DELETE FROM password_reset_tokens WHERE user_id = ?`, [userId]);
         await conn.query(`DELETE FROM refresh_tokens WHERE user_id = ?`, [userId]);
-        return findUnusedImage(conn, rows[0].profile_image_url);
+        return findUnusedImages(conn, [rows[0].profile_image_url, ...posted.map((p) => p.url)]);
     });
-    if (imageFile) await removeUploadedImage(imageFile, userId);
+    await removeUploadedImages(imageFiles, userId);
     logger.warn('user.withdrawn', { userId });
 }
 
@@ -212,9 +190,9 @@ export async function updateUser(
     userId: string,
     data: { email?: string; nickname?: string; gender?: string; profileImageUrl?: string },
 ) {
-    let oldImageFile: string | null;
+    let oldImageFiles: string[];
     try {
-        oldImageFile = await withTransaction(async (conn) => {
+        oldImageFiles = await withTransaction(async (conn) => {
             const rows = await conn.query<Array<{ profile_image_url: string | null }>>(
                 `SELECT profile_image_url FROM users WHERE user_id = ? AND user_status = 1 FOR UPDATE`,
                 [userId],
@@ -228,9 +206,9 @@ export async function updateUser(
                  WHERE user_id = ?`,
                 [data.email, data.nickname, data.gender, data.profileImageUrl, userId],
             );
-            if (data.profileImageUrl === undefined) return null;
+            if (data.profileImageUrl === undefined) return [];
             // 같은 주소를 다시 보낸 경우는 본인 행이 "사용 중"으로 잡혀 지우지 않는다.
-            return findUnusedImage(conn, rows[0].profile_image_url);
+            return findUnusedImages(conn, [rows[0].profile_image_url]);
         });
     } catch (err) {
         // email 은 UNIQUE — 다른 회원 이메일로 변경 시도 시 UNIQUE 위반(23505). signup 과 동일하게 409 로 변환(500 방지).
@@ -239,7 +217,7 @@ export async function updateUser(
         }
         throw err;
     }
-    if (oldImageFile) await removeUploadedImage(oldImageFile, userId);
+    await removeUploadedImages(oldImageFiles, userId);
     return getUser(userId);
 }
 

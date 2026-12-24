@@ -12,7 +12,7 @@ export const getNearStoreList = asyncHandler(async (req: Request, res: Response)
 
 export const getStore = asyncHandler(async (req: Request, res: Response) => {
     const { storeId } = req.query as { storeId: string };
-    const store = await storeService.getStore(storeId);
+    const store = await storeService.getStoreDetail(storeId);
     success(res, store);
 });
 

@@ -5,8 +5,8 @@
  */
 import { query, withTransaction } from '../config/database';
 import { AdminRole } from '../types';
-import { ConflictError, NotFoundError } from '../utils/errors';
-import { hashPassword } from '../utils/password';
+import { ConflictError, NotFoundError, ValidationError } from '../utils/errors';
+import { comparePassword, hashPassword } from '../utils/password';
 import { insertOrConflict } from '../utils/dbErrors';
 import { writeAuditLog } from './admin.service';
 import { getStore } from './store.service';
@@ -193,6 +193,24 @@ export async function updateAdminStatus(
         userAgent: actor.userAgent,
     });
     return updated;
+}
+
+/** 본인 비밀번호 변경. 임시 비밀번호로 시작하는 점주가 직접 바꿀 수 있어야 한다. */
+export async function changeMyPassword(
+    adminId: string,
+    oldPassword: string,
+    newPassword: string,
+    actor: AuditActor,
+): Promise<void> {
+    const rows = await query<Array<{ password: string }>>(
+        'SELECT password FROM admin_users WHERE admin_id = ? AND admin_status = 1',
+        [adminId],
+    );
+    if (rows.length === 0) throw new NotFoundError('운영자 계정을 찾을 수 없습니다.', 'ADMIN_USER_NOT_FOUND');
+    if (!(await comparePassword(oldPassword, rows[0].password))) {
+        throw new ValidationError('지금 비밀번호가 올바르지 않습니다.', 'INVALID_OLD_PASSWORD');
+    }
+    await resetAdminPassword(adminId, newPassword, actor);
 }
 
 export async function resetAdminPassword(

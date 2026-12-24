@@ -43,3 +43,15 @@ export function authMiddleware(req: AuthRequest, _res: Response, next: NextFunct
         next(new AuthenticationError('유효하지 않은 토큰입니다.', 'INVALID_TOKEN'));
     }
 }
+
+/**
+ * 로그인하지 않아도 볼 수 있는 목록용. 토큰이 없으면 비로그인으로 통과시킨다.
+ * 토큰이 있는데 만료됐으면 401 을 준다. 비로그인으로 넘기면 차단한 회원의 글이 다시 보인다.
+ */
+export function optionalAuthMiddleware(req: AuthRequest, res: Response, next: NextFunction): void {
+    if (!req.headers.authorization) {
+        next();
+        return;
+    }
+    authMiddleware(req, res, next);
+}

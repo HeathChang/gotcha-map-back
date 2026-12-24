@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { AdminAuthRequest } from '../types';
 import {
+    changeMyPassword as changeOwnPassword,
     createAdmin,
     listAdmins,
     resetAdminPassword,
@@ -16,6 +17,7 @@ import type {
     AdminResetAdminPasswordInput,
     AdminUpdateAdminStatusInput,
 } from '../validators/admin.schema';
+import type { AdminChangeMyPasswordInput } from '../validators/ownerApplication.schema';
 
 function actorOf(req: Request): AuditActor {
     const { user } = req as AdminAuthRequest;
@@ -56,4 +58,11 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
     const { password } = req.body as AdminResetAdminPasswordInput;
     await resetAdminPassword(adminIdParam(req), password, actorOf(req));
     success(res, null, '비밀번호가 재설정되었습니다.');
+});
+
+export const changeMyPassword = asyncHandler(async (req: Request, res: Response) => {
+    const { oldPassword, newPassword } = req.body as AdminChangeMyPasswordInput;
+    const actor = actorOf(req);
+    await changeOwnPassword(actor.adminId, oldPassword, newPassword, actor);
+    success(res, null, '비밀번호가 변경되었습니다. 다시 로그인해주세요.');
 });
